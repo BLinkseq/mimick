@@ -10,17 +10,18 @@ There are three ways you can install Mimick: conda, pixi, pip. Make note of the 
 describe installation and usage variations.
 
 ## Install with conda <Badge text="recommended" variant="tip" />
-To install Mimick using conda (or miniconda, mamba, etc.) into an existing environment, it's as simple as:
+To install Mimick using conda (or miniconda, mamba, etc.), it's as simple as:
 
 ```bash
-# [!ref] you're already in the environment
-conda install -c conda-forge bioconda::mimick
+conda install -c conda-forge bioconda::mimick # [!ref] you're already in an environment
+
+conda create -n mimick_sims -c conda-forge bioconda::mimick  # [!ref] you want to create a new environment
 ```
 
 Then, run the install script provided by Mimick itself, which will install the internally-bundled MimickLinkedReads.jl
 Julia package.
 ```bash
-# [!ref] activate environment with mimick
+conda activate mimick_sims # [!ref] activate environment with mimick
 install_mimick
 ```
 
