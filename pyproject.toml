@@ -27,7 +27,7 @@ install_mimick = "mimick.__main__:mimick_install"
 test_mimick = "mimick.__main__:mimick_test"
 
 [project.urls]
-Homepage = "https://github.com/pdimens/mimick"
+Homepage = "https://github.com/blinkseq/mimick"
 
 [tool.setuptools.package-data]
 mimick = ["**/*"]

@@ -7,7 +7,7 @@ sidebar:
 
 Linked-read chemistries continue to evolve and it seems like every new method wants to use their own bespoke
 convention for putting barcodes in FASTQ files (because that's exactly what's happening, unfortunately). Until
-such a day comes when linked-read FASTQ data formats will be [properly standardized](https://pdimens.github.io/lastq/),
+such a day comes when linked-read FASTQ data formats will be [properly standardized](https://blinkseq.github.io/lastq/),
 we are sort of forced to just let egos roam. It is for this very frustrating reason that Mimick supports different
 input and output linked-read types.
 
@@ -37,7 +37,7 @@ Like discussed above, there are _options_ for how the resulting linked-read data
 format over another? Well, it could be personal preference or the software you want to use is configured for a very
 specific format (which is a **problem** for the linked-read ecosystem). Regardless of the _kind_ of linked-read
 experiment you are trying to do, you can specify any of the linked-read types as the output format with `--format`.
-You can suffix `standard` with `:haplotagging` or `:stlfr` (e.g. `standard:stlfr`) to output the [standard format](https://pdimens.github.io/lastq/)
+You can suffix `standard` with `:haplotagging` or `:stlfr` (e.g. `standard:stlfr`) to output the [standard format](https://blinkseq.github.io/lastq/)
 with that kind of barcode encoding style, otherwise `standard` (no suffix) will use the nucleotide barcode.
 **We strongly recommend using the standard output format in your work**.
 

@@ -21,7 +21,7 @@ config = click.RichHelpConfiguration(
 )
 
 @click.version_option("0.0.0", prog_name="mimick")
-@click.command(epilog = "Documentation: https://pdimens.github.io/mimick/", no_args_is_help = True)
+@click.command(epilog = "Documentation: https://blinkseq.github.io/mimick/", no_args_is_help = True)
 @click.rich_config(config)
 @click.option_panel(
     "General Options",
