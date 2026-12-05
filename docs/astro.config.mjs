@@ -10,7 +10,13 @@ export default defineConfig({
   base: '/mimick',
 	integrations: [
     starlight({
-      customCss: ['./src/style/global.css'],
+      customCss: [
+        './src/style/global.css',
+        '@fontsource/opendyslexic/400.css',
+        '@fontsource/opendyslexic/400-italic.css',
+        '@fontsource/opendyslexic/700.css',
+        '@fontsource/opendyslexic/700-italic.css',
+      ],
       title: 'Mimick',
       logo: { src: '/src/assets/mimick_logo.png', replacesTitle: true },
       favicon: '/favicon.png',
@@ -25,6 +31,29 @@ export default defineConfig({
         { slug: 'usage' },
         { slug: 'data_formats' },
         { slug: 'algorithm' },
+      ],
+      components: {
+        LanguageSelect: './src/components/FontAndLanguageSelect.astro',
+      },
+      head: [ // toggling accessbility fonts
+        {
+          tag: 'script',
+          content: `
+      try {
+        const font = localStorage.getItem('accessbility-site-font');
+        if (['atkinson', 'lexend', 'opendyslexic'].includes(font)) {
+          document.documentElement.dataset.siteFont = font;
+        }
+      } catch {}
+    `,
+        },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'stylesheet',
+            href: 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,200..800;1,200..800&family=Lexend:wght@100..900&display=swap',
+          },
+        },
       ],
       plugins: [
         codeblocks(),
