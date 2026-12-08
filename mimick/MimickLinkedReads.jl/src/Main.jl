@@ -51,8 +51,9 @@ function mimick(fasta::Vector{String}, format::String; prefix::String="simulated
             molecule = get_sequences(schema[target], params, get_next!(barcodes), molsize, frags)
             write(R1, format_R1(fq_fmt, molecule))
             write(R2, format_R2(fq_fmt, molecule))
-            schema[target].tracker.reads_current += length(frags)
-            current_reads += length(frags)
+            newreads = 2*length(frags) # each fragment is 2 reads
+            schema[target].tracker.reads_current += newreads
+            current_reads += newreads
         end
         update!(progress, current_reads)
         filter!(is_incomplete, schema)
