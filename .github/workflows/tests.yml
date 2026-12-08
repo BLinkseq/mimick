@@ -24,7 +24,7 @@ jobs:
   Tests:
     strategy:
       matrix:
-        linktype: [haplotagging, stlfr, tellseq, 10x, standard:stlfr]
+        linktype: [haplotagging, stlfr, tellseq, 10x, std:stlfr]
     name: "Simulation Tests"
     runs-on: ubuntu-latest
     steps:
@@ -36,7 +36,6 @@ jobs:
       - name: Install Mimick
         uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          pixi-version: v0.56.0
           cache: false
           activate-environment: true
       - run: pixi run build
