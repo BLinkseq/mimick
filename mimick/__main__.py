@@ -77,7 +77,7 @@ def mimick(fasta, circular, quiet, mask_n, output_prefix, fmt, seed, threads,gen
     | stlfr        | stlfr            |    150,108      |
     | tellseq      | tellseq          |    132,150      |
     """
-    fmt = "tenx" if fmt == "10x" else fmt
+    fmt: str = ("tenx" if fmt == "10x" else fmt).replace('std', 'standard')
     cmd = ["julia", "--threads", f"{threads}", "-e"]
     circular = f"{circular}".lower()
     quiet = f"{quiet}".lower()
