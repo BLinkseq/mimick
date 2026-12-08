@@ -30,7 +30,7 @@ config = click.RichHelpConfiguration(
 )
 @click.option_panel(
     "Linked-Read Simulation",
-    options = ["--format", "--genomic-coverage", "--insert-size", "--insert-stdev", "--molecule-attempts", "--molecule-coverage", "--molecule-length", "--molecules-per", "--read-lengths", "--singletons"],
+    options = ["--format", "--genomic-coverage", "--insert-size", "--insert-stdev", "--mask-n", "--molecule-attempts", "--molecule-coverage", "--molecule-length", "--molecules-per", "--read-lengths", "--singletons"],
     title_style="yellow"
 )
 @click.option('-c', '--circular', is_flag= True, default = False, help = 'contigs are circular/prokaryotic')
@@ -39,7 +39,7 @@ config = click.RichHelpConfiguration(
 @click.option('-m', '--mask-n', is_flag= True, default = False, help = 'Replace Ns in the fasta file(s) with random ATCG bases')
 @click.option('-t', '--threads', help='number of threads to use for multi-sample simulation', type=click.IntRange(min=2), default=2, show_default=True)
 @click.option('-s', '--seed', help='random seed for simulation', type=click.IntRange(min=-1, clamp = True), default=-1)
-@click.option('-f', '--format', 'fmt', help='FASTQ output format',show_default=True, default = "standard:haplotagging", type = click.Choice(["10x", "stlfr", "standard", "standard:haplotagging", "standard:stlfr", "haplotagging", "tellseq"], case_sensitive=False))
+@click.option('-f', '--format', 'fmt', help='FASTQ output format',show_default=True, default = "std:haplotagging", type = click.Choice(["10x", "stlfr", "standard", "std:haplotagging", "std:stlfr", "haplotagging", "tellseq"], case_sensitive=False))
 @click.option('-g', '--genomic-coverage', help='mean coverage (depth) target for simulated data', show_default=True, default=30.0, type=click.FloatRange(min=0.05))
 @click.option('-i', '--insert-size', help='outer distance between the two read ends in bp', default=500, show_default=True, type=click.IntRange(min=0))
 @click.option('-d', '--insert-stdev', help='standard deviation for `--insert-size`', default=50, show_default=True, type=click.IntRange(min=0))
@@ -59,16 +59,23 @@ def mimick(fasta, circular, quiet, mask_n, output_prefix, fmt, seed, threads,gen
     1. Input one or more **FASTA** files (haplotypes) to simulate linked reads for a single individual.
     2. Input one **FASTA** and **VCF** file to simulate linked reads for all samples in the VCF file with haplotypes reflective of their SNPs and indels.
 
-    With the exception of `10x`, all other formats are demultiplexed. Output can be in `standard:chemistry` format (e.g. `standard:stlfr` outputs standard
-    format with stLFR-style barcodes), where the barcode is encoded as a `BX:Z:` tag and a `VX:i` validation tag. Below are the common linked-read chemistries
-    (to be used in `--format`) and their configurations:
+    Output `--format` options:
+    - `10x`, `haplotagging`, `stlfr`, `tellseq`: platform-native formats
+    - `standard`: standard format with TELL-seq nucleotide barcodes
+    - `std:stlfr`: standard format with stLFR barcodes
+    - `std:haplotagging`: standard format with haplotagging barcodes
 
-    | chemistry    | `--read-lengths` | Description          | FASTQ format          |
-    |:-------------|:----------------:|:---------------------|:----------------------|
-    | 10x          |    `134,150`     | single barcode on R1 | barcode inline on R1  |
-    | haplotagging |    `150,150`     | 2-barcodes in I1/I2  | BX:Z:AxxCxxBxxDxx tag |
-    | stlfr        |    `150,108`     | 3-barcode on R2      | @SEQID#1_2_3          |
-    | tellseq      |    `132,150`     | single barcode on R1 | @SEQID:ATGC           |
+    Standard format stores barcodes in a `BX:Z` tag, with validity in a `VX:i` tag.
+    All output is demultiplexed except `10x`. Below are the common linked-read chemistries
+    and their configurations:
+
+    | chemistry    | `--format`       |`--read-lengths` |
+    | :----------- | :----------------|:--------------: |
+    | 10x          | 10x              |    134,150      |
+    | blinkseq     | std:haplotagging |    125,150      |
+    | haplotagging | haplotagging     |    150,150      |
+    | stlfr        | stlfr            |    150,108      |
+    | tellseq      | tellseq          |    132,150      |
     """
     fmt = "tenx" if fmt == "10x" else fmt
     cmd = ["julia", "--threads", f"{threads}", "-e"]
@@ -108,7 +115,7 @@ def pkglist():
     )
     return x.stdout.split()
 
-def mimick_install():
+def mimick_install(threads:int=2):
     """Install the Mimick Julia backend"""
     import mimick
     rprint("[magenta]Installing the MimickLinkedreads Julia backend.\nThis typically only needs to happen once.")
@@ -116,7 +123,7 @@ def mimick_install():
         mmpath = os.path.join(os.path.dirname(mimick.__path__[0]), "mimick", "MimickLinkedReads.jl/")
         subprocess.run([
             "julia",
-            "--threads", "2",
+            "--threads", f"{threads}",
             "-e",
             f'using Pkg; Pkg.develop(path="{mmpath}/"); using MimickLinkedReads'
         ])
