@@ -12,7 +12,7 @@ Writes one pair of R1 and R2 reads. The `format` is expected to be one of `"hapl
 - mol_coverage: `Float64` of proportional coverage (e.g. `0.3` = 30%) or an `Int` of average reads per molecule (default: `0.2`)
 - mol_length: `Int` of average molecule length, in bp (default: `80000`)
 - insert_length: `Int` of average length of inserts (molecule fragments) from which sequences are generated (default: `500`)
-- insert_stdev: `Int` of standard deviation of `insert_length` (default: `50`)
+- insert_range: Vector{Int} of absolute minimum and maximum`insert_length` allowed (default: `[300, 1200]`)
 - read_length: `Vector{Int}` of [R1,R2] read lengths in bp (default: `[150,150]`)
 - singletons: `Float64` if the proportion of barcodes that will have only one read pair (default: `0.70`)
 - circular: `Bool` of whether to treat input FASTA contigs as circular DNA when simulating molecules (default: `false`)
@@ -21,7 +21,7 @@ Writes one pair of R1 and R2 reads. The `format` is expected to be one of `"hapl
 - mask: `Bool` replaces Ns with a random ATCG base in the input fasta file(s)
 - quiet: `Bool` suppress progress bar if `true`
 """
-function mimick(fasta::Vector{String}, format::String; prefix::String="simulated/SIM", coverage::Union{Int,Float64}=30, n_molecules::Int=2, mol_coverage::Float64=0.2, mol_length::Int64=80000, insert_length::Int=500, insert_stdev::Int=50, read_length::Vector{Int}=[150, 150], singletons::Float64=0.70, circular::Bool=false, attempts::Int=25, seed::Int=-1, mask::Bool = false, quiet::Bool=false)
+function mimick(fasta::Vector{String}, format::String; prefix::String="simulated/SIM", coverage::Union{Int,Float64}=30, n_molecules::Int=2, mol_coverage::Float64=0.2, mol_length::Int64=80000, insert_length::Int=500, insert_range::Vector{Int}=[300, 1200], read_length::Vector{Int}=[150, 150], singletons::Float64=0.70, circular::Bool=false, attempts::Int=25, seed::Int=-1, mask::Bool=false, quiet::Bool=false)
     if seed >= 0
         Random.seed!(seed)
     end
@@ -34,7 +34,7 @@ function mimick(fasta::Vector{String}, format::String; prefix::String="simulated
     schema = setup_schema(fasta, coverage, read_length, mol_length, mask = mask)
     bc_fmt, fq_fmt = interperet_format(format)
     barcodes = setup_barcodes(bc_fmt)
-    params = SimParams(prefix, insert_length, insert_stdev, read_length[1], read_length[2], n_molecules, mol_length, mol_coverage, singletons; circular=circular, attempts=attempts)
+    params = SimParams(prefix, insert_length, insert_range, read_length[1], read_length[2], n_molecules, mol_length, mol_coverage, singletons; circular=circular, attempts=attempts)
     mkpath(dirname(prefix))
     total_reads = sum(i.second.tracker.reads_required for i in pairs(schema))
     current_reads = 0

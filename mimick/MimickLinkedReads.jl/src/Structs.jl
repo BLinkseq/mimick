@@ -52,13 +52,14 @@ struct SimParams
     singletons::Float64
     attempts::Int
     circular::Bool
-    function SimParams(prefix, read_distance, distance_stdev, length_R1, length_R2, n_molecules, molecule_length, molecule_coverage, singletons; circular::Bool = false, attempts::Int = 50)
+    function SimParams(prefix, read_distance, insert_range, length_R1, length_R2, n_molecules, molecule_length, molecule_coverage, singletons; circular::Bool = false, attempts::Int = 50)
         _prefix = Base.Filesystem.basename(prefix)
         _outdir = Base.Filesystem.dirname(prefix)
         if molecule_coverage < 1
-            lowerbound = max(3000, trunc(Int, molecule_length * molecule_coverage * 0.25))
+            lowerbound = max(2000, trunc(Int, molecule_length * molecule_coverage * 0.25))
         else
-            lowerbound = molecule_coverage * (read_distance + (0.75 * distance_stdev))
+            fake_std = std(read_distance, insert_range[1], insert_range[2])
+            lowerbound = molecule_coverage * (read_distance + (0.75 * fake_std))
         end
         # molecule size distributions
         α = 3.0  # SPREAD VALUE
@@ -73,7 +74,7 @@ struct SimParams
             _nmol = abs(n_molecules):abs(n_molecules)
         end
         # read inserts distribution
-        _ins = truncated(Gamma(1.5, 500), upper=1600, lower=300)
+        _ins = truncated(Gamma(1.5, read_distance), lower=insert_range[1], upper=insert_range[2])
         #_ins = truncated(Normal(read_distance, distance_stdev), lower = 200)
         return new(_outdir, _prefix, _ins, read_distance, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, singletons, attempts, circular)
     end
