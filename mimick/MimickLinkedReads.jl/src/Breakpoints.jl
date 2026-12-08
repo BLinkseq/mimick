@@ -152,13 +152,13 @@ function get_molecule_size(params::SimParams, seq_len::Int)::Int
     # attempt getting a molecule size 30x before falling back to
     # the sequence length
     attempts = 0
-    while molecule_length > seq_len && attempts < 30
+    while (molecule_length > seq_len || molecule_length < params.lowerbound) && attempts < 30
         attempts += 1
         molecule_length = rand(params.molecule_length)
     end
-    if molecule_length > seq_len
-        molecule_length = seq_len
-    end
+    molecule_length = min(max(molecule_length, params.lowerbound), seq_len)
+    #DEBUG
+    #println(stderr, trunc(Int, molecule_length))
     return trunc(Int, molecule_length)
 end
 

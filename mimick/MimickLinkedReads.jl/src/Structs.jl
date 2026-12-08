@@ -45,6 +45,7 @@ struct SimParams
     insert_size_buffer::Int
     length_R1::Int
     length_R2::Int
+    lowerbound::Int
     n_molecules::Union{UnitRange{Int},Distribution}
     molecule_length::Distribution
     molecule_coverage::Float64
@@ -59,14 +60,22 @@ struct SimParams
         else
             lowerbound = molecule_coverage * (read_distance + (0.75 * distance_stdev))
         end
-        _exp = truncated(Exponential(molecule_length), lower = lowerbound)
+        # molecule size distributions
+        α = 3.0  # SPREAD VALUE
+        mol_len_dist = d = Gamma(α, molecule_length / α)
+        #_exp = truncated(Exponential(molecule_length), lower = lowerbound)
+        
+        # number of molecules per barcode distribution
         if n_molecules > 0
-            _nmol = truncated(Exponential(n_molecules), lower = 1, upper = 2.5*n_molecules)
+            _nmol = truncated(Gamma(1.0, n_molecules/1.0), lower = 1, upper = 2.5 * n_molecules)
+            #truncated(Exponential(n_molecules), lower = 1, upper = 2.5*n_molecules)
         else
             _nmol = abs(n_molecules):abs(n_molecules)
         end
-        _ins = truncated(Normal(read_distance, distance_stdev), lower = 200)
-        return new(_outdir, _prefix, _ins, read_distance, length_R1, length_R2, _nmol, _exp, molecule_coverage, singletons, attempts, circular)
+        # read inserts distribution
+        _ins = truncated(Gamma(1.5, 500), upper=1600, lower=300)
+        #_ins = truncated(Normal(read_distance, distance_stdev), lower = 200)
+        return new(_outdir, _prefix, _ins, read_distance, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, singletons, attempts, circular)
     end
 end
 
