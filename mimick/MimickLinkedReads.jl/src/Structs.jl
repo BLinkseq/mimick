@@ -55,15 +55,24 @@ struct SimParams
     function SimParams(prefix, read_distance, insert_range, length_R1, length_R2, n_molecules, molecule_length, molecule_coverage, singletons; circular::Bool = false, attempts::Int = 50)
         _prefix = Base.Filesystem.basename(prefix)
         _outdir = Base.Filesystem.dirname(prefix)
+        min(length_R1, length_R2) > 0 || throw(ArgumentError("Read lengths must be positive."))
+        length(insert_range) == 2 || throw(ArgumentError("Provide a minimum and maximum insert size."))
+        lower, upper = insert_range
+        0 < lower < upper || throw(ArgumentError("Insert bounds must be positive and increasing."))
+        # Both reads must fit within the insert. Paired reads may overlap.
+        min_insert = max(lower, length_R1, length_R2)
+        min_insert < upper || throw(ArgumentError("Maximum insert size ($upper bp) must exceed the minimum usable insert size ($min_insert bp)."))
+        read_distance > 0 || throw(ArgumentError("Mean insert size must be positive."))
+        n_molecules != 0 || throw(ArgumentError("Molecules per barcode must be nonzero."))
+        fake_std = trunc(Int, std([read_distance, insert_range...]))
         if molecule_coverage < 1
             lowerbound = max(2000, trunc(Int, molecule_length * molecule_coverage * 0.25))
         else
-            fake_std = std(read_distance, insert_range[1], insert_range[2])
-            lowerbound = molecule_coverage * (read_distance + (0.75 * fake_std))
+            lowerbound = trunc(Int, molecule_coverage * (read_distance + (0.75 * fake_std)))
         end
         # molecule size distributions
         α = 3.0  # SPREAD VALUE
-        mol_len_dist = d = Gamma(α, molecule_length / α)
+        mol_len_dist = Gamma(α, molecule_length / α)
         #_exp = truncated(Exponential(molecule_length), lower = lowerbound)
         
         # number of molecules per barcode distribution
@@ -74,9 +83,10 @@ struct SimParams
             _nmol = abs(n_molecules):abs(n_molecules)
         end
         # read inserts distribution
-        _ins = truncated(Gamma(1.5, read_distance), lower=insert_range[1], upper=insert_range[2])
+        _ins = truncated(Gamma(1.5, read_distance), lower=min_insert, upper=upper)
         #_ins = truncated(Normal(read_distance, distance_stdev), lower = 200)
-        return new(_outdir, _prefix, _ins, read_distance, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, singletons, attempts, circular)
+        #return new(_outdir, _prefix, _ins, read_distance, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, singletons, attempts, circular)
+        return new(_outdir, _prefix, _ins, fake_std, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, singletons, attempts, circular)
     end
 end
 
