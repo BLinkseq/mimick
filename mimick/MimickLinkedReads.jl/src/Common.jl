@@ -74,12 +74,8 @@ function interperet_format(fmt::String)::Tuple{Symbol,Symbol}
 end
 
 
-"""
-    is_incomplete(schema::Pair{String,Schema}) -> Bool
-
-Given a "string" => Schema Pair, returns `true` if the current number of reads is equal less than the number of reads required.
-"""
-is_incomplete(schema::Pair{String,Schema})::Bool = schema.second.tracker.reads_current < schema.second.tracker.reads_required
+is_incomplete(schema::Schema)::Bool = schema.tracker.pairs_current < schema.tracker.pairs_required
+is_incomplete(entry::Pair{String,Schema})::Bool = is_incomplete(entry.second)
 
 """
     get_n_molecules(::SimParams) -> Int

@@ -43,9 +43,10 @@ function mimick(fasta::Vector{String}, format::String; prefix::String="simulated
     bc_fmt, fq_fmt = interperet_format(format)
     barcodes = setup_barcodes(bc_fmt)
     mkpath(dirname(prefix))
-    total_reads = sum(i.second.tracker.reads_required for i in pairs(schema))
-    current_reads = 0
-    progress = Progress(total_reads; dt=0.25, barglyphs=BarGlyphs("[=> ]"), color=:yellow, enabled=!quiet)
+    filter!(is_incomplete, schema)
+    total_pairs = sum(contig -> contig.tracker.pairs_required, values(schema); init=0)
+    current_pairs = 0
+    progress = Progress(total_pairs; dt=0.25, barglyphs=BarGlyphs("[=> ]"), color=:yellow, enabled=!quiet)
     R1 = BGZFWriter(open("$prefix.R1.fq.gz", "w"), n_workers=max(1, div(nthreads(), 2)))
     R2 = BGZFWriter(open("$prefix.R2.fq.gz", "w"), n_workers=max(1, nthreads() - div(nthreads(), 2)))
     while !isempty(schema)
@@ -53,16 +54,19 @@ function mimick(fasta::Vector{String}, format::String; prefix::String="simulated
         n_mol = get_n_molecules(params)
         molecule_targets = rand(candidates, n_mol)
         for target in molecule_targets
-            molsize = get_molecule_size(params, length(schema[target].sequence))
+            contig = schema[target]
+            # A contig can appear more than once in the sampled batch.
+            is_incomplete(contig) || continue
+            molsize = get_molecule_size(params, length(contig.sequence))
             frags = calculate_insert_sizes(params, molsize)
-            molecule = get_sequences(schema[target], params, get_next!(barcodes), molsize, frags)
+            molecule = get_sequences(contig, params, get_next!(barcodes), molsize, frags)
             write(R1, format_R1(fq_fmt, molecule))
             write(R2, format_R2(fq_fmt, molecule))
-            newreads = 2*length(frags) # each fragment is 2 reads
-            schema[target].tracker.reads_current += newreads
-            current_reads += newreads
+            new_pairs = length(frags)
+            contig.tracker.pairs_current += new_pairs
+            current_pairs += new_pairs
         end
-        update!(progress, current_reads)
+        update!(progress, current_pairs)
         filter!(is_incomplete, schema)
     end
     close(R1)
@@ -115,12 +119,8 @@ function mimick(fasta::String, vcf::String, format::String; outdir::String="simu
         outprefix = joinpath(outdir, samplenames[idx])
         barcodes = setup_barcodes(bc_fmt)
         variants = get_sample_variants(vcf, fmt, idx)
-        schema = build_sample_schema(master_schema, variants)
-        for contig in values(schema)
-            n_bases_N = count(==(DNA_N), contig.sequence)
-            label = "Contig '$(contig.chrom)', haplotype $(contig.haplotype), sample '$(samplenames[idx])'"
-            validate_contig(contig.sequence, n_bases_N, params, label)
-        end
+        schema = build_sample_schema(master_schema, variants, coverage, params, samplenames[idx])
+        filter!(is_incomplete, schema)
         # variants are no longer needed, free it up
         variants = nothing
         R1 = SyncBGZFWriter(open("$outprefix.R1.fq.gz", "w"))
@@ -130,12 +130,14 @@ function mimick(fasta::String, vcf::String, format::String; outdir::String="simu
             n_mol = get_n_molecules(params)
             molecule_targets = rand(candidates, n_mol)
             for target in molecule_targets
-                molsize = get_molecule_size(params, length(schema[target].sequence))
+                contig = schema[target]
+                is_incomplete(contig) || continue
+                molsize = get_molecule_size(params, length(contig.sequence))
                 frags = calculate_insert_sizes(params, molsize)
-                molecule = get_sequences(schema[target], params, get_next!(barcodes), molsize, frags)
+                molecule = get_sequences(contig, params, get_next!(barcodes), molsize, frags)
                 write(R1, format_R1(fq_fmt, molecule))
                 write(R2, format_R2(fq_fmt, molecule))
-                schema[target].tracker.reads_current += length(frags)
+                contig.tracker.pairs_current += length(frags)
             end
             filter!(is_incomplete, schema)
         end

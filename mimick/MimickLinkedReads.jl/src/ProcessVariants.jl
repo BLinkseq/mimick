@@ -154,32 +154,27 @@ function mutate!(seq::LongDNA{4}, ::Val{:indel}, position::Int, ref::String, rep
     spliceinto!(seq, position:position_end, replacement)
 end
 
-function build_sample_schema(schema::Dict{String, Schema}, variants::Dict{String, Vector{Mutation}})
-    haplotypes= collect(String, keys(variants))
-    contigs = collect(String, keys(schema))
-    contigs_haplos = map(haplotypes) do i
-        prefix = i[begin:findlast('_', i)-1]
-        _x = findfirst(j -> startswith(j, prefix), contigs)
-        (contigs[_x] => i)
-    end
-    d = Dict{String, Schema}()
-    for contig in contigs_haplos
-        _schema = schema[contig.first]
-        _variants = variants[contig.second]
-        _seq = copy(_schema.sequence)
-        for variant in filter(i -> i.type == :snp, _variants)
-            mutate!(_seq, variant)
+function build_sample_schema(schema::Dict{String,Schema}, variants::Dict{String,Vector{Mutation}},
+                             coverage::Real, params::SimParams, sample::String)
+    d = Dict{String,Schema}()
+    pair_length = params.length_R1 + params.length_R2
+    for (key, mutations) in variants
+        chrom, haplotype_text = rsplit(key, '_'; limit=2)
+        haplotype = parse(Int, haplotype_text)
+        # The reference schema was built from one FASTA, indexed as haplotype 1.
+        seq = copy(schema["$(chrom)_1"].sequence)
+        for variant in filter(i -> i.type == :snp, mutations)
+            mutate!(seq, variant)
         end
-        # add the indels, except start from the end and work backwards so indels don't mess up downstream indices
-        for variant in reverse(filter(i -> i.type != :snp, _variants))
-            mutate!(_seq, variant)
+        # Apply indels from the end so they do not shift the remaining coordinates.
+        for variant in reverse(filter(i -> i.type != :snp, mutations))
+            mutate!(seq, variant)
         end
-        d[contig.second] = Schema(
-            parse(Int, split(contig.second, "_")[end]),
-            _schema.chrom,
-            _schema.tracker.reads_required,
-            _seq
-        )
+        n_bases_N = count(==(DNA_N), seq)
+        label = "Contig '$chrom', haplotype $haplotype, sample '$sample'"
+        validate_contig(seq, n_bases_N, params, label)
+        pairs_required = required_read_pairs(coverage, length(seq) - n_bases_N, pair_length)
+        d[key] = Schema(haplotype, String(chrom), pairs_required, seq)
     end
     return d
 end

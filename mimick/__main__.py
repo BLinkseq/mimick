@@ -45,7 +45,7 @@ config = click.RichHelpConfiguration(
 @click.option('-i', '--insert-size', help='outer distance between the two read ends in bp', default=500, show_default=True, type=click.IntRange(min=0))
 @click.option('-r', '--insert-range', help='minimum,maximum allowed for `--insert-size`', default="300,1200", show_default=True, type=ReadRange())
 @click.option('-A', '--molecule-attempts', help='how many tries to create a molecule with <70% ambiguous bases', show_default=True, default=300, type=click.IntRange(min=5))
-@click.option('-C', '--molecule-coverage', help='mean percent coverage per molecule if <1, else mean number of reads per molecule', default=0.2, show_default=True, type=click.FloatRange(min=0.00001))
+@click.option('-C', '--molecule-coverage', help='mean fraction of the molecule spanned by inserts if <1, else mean insert count (for non-singleton molecules)', default=0.2, show_default=True, type=click.FloatRange(min=0.00001))
 @click.option('-L', '--molecule-length', help='mean length of molecules in bp', show_default=True, default=80000, type=click.IntRange(min=300))
 @click.option('-N', '--molecules-per', help='mean number of unrelated molecules per barcode per chromosome, where a negative number (e.g. `-2`) will use a fixed number of unrelated molecules and a positive one will draw from a distribution', default=2, show_default=True, type=int)
 @click.option('-l', '--read-lengths', help='length of R1,R2 sequences in bp', default="150,150", show_default=True, type=ReadLengths())

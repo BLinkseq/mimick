@@ -101,6 +101,10 @@ function validate_contig(seq::LongDNA{4}, n_bases_N::Int, params::SimParams, lab
     return nothing
 end
 
+# Round up to the next whole pair so its genomic bases reach the requested depth.
+required_read_pairs(coverage::Real, effective_length::Int, pair_length::Int)::Int =
+    ceil(Int, coverage * effective_length / pair_length)
+
 """
 `process_fasta(fasta::String, haplotype::Int, coverage::Float64, read_len::Vector{Int}; mask::Bool=false, params=nothing)`
 
@@ -109,7 +113,7 @@ Use `mask=true` to replace Ns with random bases. Pass `params` to check each con
 """
 function process_fasta(fasta::String, haplotype::Int, coverage::Float64, read_len::Vector{Int}; mask::Bool = false, params::Union{Nothing,SimParams} = nothing)::Vector{Schema}
     #fai = index_fasta(fasta)
-    mean_readlen = sum(read_len) ÷ 2
+    pair_length = sum(read_len)
     FASTAReader(safe_read(fasta), index=nothing, copy=false) do _fasta
         map(_fasta) do contig
             chrom = String(identifier(contig))
@@ -121,9 +125,9 @@ function process_fasta(fasta::String, haplotype::Int, coverage::Float64, read_le
             if params !== nothing
                 validate_contig(seq, n_bases_N, params, "Contig '$chrom' in '$fasta'")
             end
-            normalized_length = length(seq) - n_bases_N
-            reads_required = trunc(Int, (coverage * normalized_length / mean_readlen) / 2)
-            Schema(haplotype, chrom, reads_required, seq)
+            effective_length = length(seq) - n_bases_N
+            pairs_required = required_read_pairs(coverage, effective_length, pair_length)
+            Schema(haplotype, chrom, pairs_required, seq)
         end
     end
 end

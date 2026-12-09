@@ -103,19 +103,19 @@ struct SimParams
 end
 
 """
-    SchemaTracker(reads_current::Int, reads_required::Int)
-A mutable Struct used to keep track of the number of reads simulated for a given Schema. Exclusively used
+    SchemaTracker(pairs_current::Int, pairs_required::Int)
+A mutable Struct used to keep track of the number of read pairs simulated for a given Schema. Exclusively used
 as a field in a Schema object.
 """
 mutable struct SchemaTracker
-    reads_current::Int
-    reads_required::Int
+    pairs_current::Int
+    pairs_required::Int
 end
 
 function Base.show(io::IO, data::SchemaTracker)
     println(io, "SchemaTracker Object")
-    println(io, "  Reads Required: ", data.reads_required)
-    println(io, "  Reads Current: ", data.reads_current)
+    println(io, "  Read Pairs Required: ", data.pairs_required)
+    println(io, "  Read Pairs Written: ", data.pairs_current)
 end
 
 """
@@ -127,8 +127,8 @@ struct Schema
     chrom::String
     tracker::SchemaTracker
     sequence::LongSequence{DNAAlphabet{4}}
-    function Schema(haplotype::Int, chrom::String, reads_req::Int, sequence::LongSequence{DNAAlphabet{4}})
-        new(haplotype, chrom, SchemaTracker(0,reads_req), sequence)
+    function Schema(haplotype::Int, chrom::String, pairs_required::Int, sequence::LongSequence{DNAAlphabet{4}})
+        new(haplotype, chrom, SchemaTracker(0, pairs_required), sequence)
     end
 end
 
@@ -138,8 +138,8 @@ function Base.show(io::IO, data::Schema)
         val = getfield(data, i)
         if i == :tracker
             println(io, "  tracker::SchemaTracker")
-            println(io, "    reads_required::Int64 ", data.tracker.reads_required)
-            println(io, "    reads_current::Int64 ", data.tracker.reads_current)
+            println(io, "    pairs_required::Int64 ", data.tracker.pairs_required)
+            println(io, "    pairs_current::Int64 ", data.tracker.pairs_current)
         elseif i == :sequence
             println(io, "  $i::", typeof(val), " length $(length(val))")
         else
