@@ -40,7 +40,7 @@ distributions that are sampled during simulation. The fields are:
     mean_insert_size::Float64
     insert_size_buffer::Int
     length_R1::Int
-    length_R2::Int
+    length_R2::Union{Nothing,Int}
     n_molecules::Union{UnitRange{Int},Distribution}
     molecule_length::Distribution
     molecule_coverage::Float64
@@ -55,7 +55,7 @@ struct SimParams
     mean_insert_size::Float64
     insert_size_buffer::Int
     length_R1::Int
-    length_R2::Int
+    length_R2::Union{Nothing,Int}
     lowerbound::Int
     n_molecules::Union{UnitRange{Int},Distribution}
     molecule_length::Distribution
@@ -66,12 +66,13 @@ struct SimParams
     function SimParams(prefix, read_distance, insert_range, length_R1, length_R2, n_molecules, molecule_length, molecule_coverage, singletons; circular::Bool = false, attempts::Int = 50)
         _prefix = Base.Filesystem.basename(prefix)
         _outdir = Base.Filesystem.dirname(prefix)
-        min(length_R1, length_R2) > 0 || throw(ArgumentError("Read lengths must be positive."))
+        length_R1 > 0 && (length_R2 === nothing || length_R2 > 0) ||
+            throw(ArgumentError("Read lengths must be positive."))
         length(insert_range) == 2 || throw(ArgumentError("Provide a minimum and maximum insert size."))
         lower, upper = insert_range
         0 < lower < upper || throw(ArgumentError("Insert bounds must be positive and increasing."))
-        # Both reads must fit within the insert. Paired reads may overlap.
-        min_insert = max(lower, length_R1, length_R2)
+        # Each sequenced end must fit within the insert. Paired reads may overlap.
+        min_insert = max(lower, length_R1, something(length_R2, 0))
         min_insert < upper || throw(ArgumentError("Maximum insert size ($upper bp) must exceed the minimum usable insert size ($min_insert bp)."))
         read_distance > 0 || throw(ArgumentError("Mean insert size must be positive."))
         isfinite(molecule_coverage) && molecule_coverage > 0 ||
@@ -103,19 +104,19 @@ struct SimParams
 end
 
 """
-    SchemaTracker(pairs_current::Int, pairs_required::Int)
-A mutable Struct used to keep track of the number of read pairs simulated for a given Schema. Exclusively used
+    SchemaTracker(fragments_current::Int, fragments_required::Int)
+A mutable Struct used to keep track of the number of sequenced fragments simulated for a given Schema. Exclusively used
 as a field in a Schema object.
 """
 mutable struct SchemaTracker
-    pairs_current::Int
-    pairs_required::Int
+    fragments_current::Int
+    fragments_required::Int
 end
 
 function Base.show(io::IO, data::SchemaTracker)
     println(io, "SchemaTracker Object")
-    println(io, "  Read Pairs Required: ", data.pairs_required)
-    println(io, "  Read Pairs Written: ", data.pairs_current)
+    println(io, "  Fragments Required: ", data.fragments_required)
+    println(io, "  Fragments Written: ", data.fragments_current)
 end
 
 """
@@ -127,8 +128,8 @@ struct Schema
     chrom::String
     tracker::SchemaTracker
     sequence::LongSequence{DNAAlphabet{4}}
-    function Schema(haplotype::Int, chrom::String, pairs_required::Int, sequence::LongSequence{DNAAlphabet{4}})
-        new(haplotype, chrom, SchemaTracker(0, pairs_required), sequence)
+    function Schema(haplotype::Int, chrom::String, fragments_required::Int, sequence::LongSequence{DNAAlphabet{4}})
+        new(haplotype, chrom, SchemaTracker(0, fragments_required), sequence)
     end
 end
 
@@ -138,8 +139,8 @@ function Base.show(io::IO, data::Schema)
         val = getfield(data, i)
         if i == :tracker
             println(io, "  tracker::SchemaTracker")
-            println(io, "    pairs_required::Int64 ", data.tracker.pairs_required)
-            println(io, "    pairs_current::Int64 ", data.tracker.pairs_current)
+            println(io, "    fragments_required::Int64 ", data.tracker.fragments_required)
+            println(io, "    fragments_current::Int64 ", data.tracker.fragments_current)
         elseif i == :sequence
             println(io, "  $i::", typeof(val), " length $(length(val))")
         else
@@ -162,8 +163,11 @@ mutable struct ProcessedMolecule
     read_sequences::Pair{Vector{String}, Vector{String}}
 end
 
-function ProcessedMolecule(schema::Schema, barcode::String, n_reads::Int)
-    ProcessedMolecule(schema.haplotype, barcode, schema.chrom, 0:0, Vector{UnitRange{Int}}(undef, n_reads), Pair{Vector{LongDNA{4}}, Vector{LongDNA{4}}}(Vector{LongDNA{4}}(undef, n_reads), Vector{LongDNA{4}}(undef, n_reads)))
+function ProcessedMolecule(schema::Schema, barcode::String, n_fragments::Int; paired_end::Bool=true)
+    R1 = Vector{String}(undef, n_fragments)
+    R2 = paired_end ? Vector{String}(undef, n_fragments) : String[]
+    return ProcessedMolecule(schema.haplotype, barcode, schema.chrom, 0:0,
+                             Vector{UnitRange{Int}}(undef, n_fragments), R1 => R2)
 end
 
 function Base.show(io::IO, data::SimParams)
@@ -186,6 +190,12 @@ function Base.show(io::IO, data::ProcessedMolecule)
     println(io, "position: ", data.position)
     #println(io, "insert_breakpoints: ", data.insert_breakpoints)
     println(io, "read_sequences: ")
+    if isempty(data.read_sequences.second)
+        for (read, breakpoint) in zip(data.read_sequences.first, data.insert_breakpoints)
+            println(io, "  $(breakpoint.start):$(breakpoint.stop)  R1: ", first(read, 10), "…")
+        end
+        return
+    end
     for (i, j, b) in zip(data.read_sequences.first, data.read_sequences.second, data.insert_breakpoints)
         println("  $(b.start):$(b.stop)  R1: $(i[1:10])…  R2: $(j[1:10])…")
     end

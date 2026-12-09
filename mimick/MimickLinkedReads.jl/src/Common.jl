@@ -74,7 +74,7 @@ function interperet_format(fmt::String)::Tuple{Symbol,Symbol}
 end
 
 
-is_incomplete(schema::Schema)::Bool = schema.tracker.pairs_current < schema.tracker.pairs_required
+is_incomplete(schema::Schema)::Bool = schema.tracker.fragments_current < schema.tracker.fragments_required
 is_incomplete(entry::Pair{String,Schema})::Bool = is_incomplete(entry.second)
 
 """

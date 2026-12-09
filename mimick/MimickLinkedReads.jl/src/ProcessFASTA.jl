@@ -44,7 +44,7 @@ For each R1 window, track the rightmost usable R2 window reached so far.
 """
 function has_usable_read_pair(seq::LongDNA{4}, params::SimParams, max_insert::Int)::Bool
     n = length(seq)
-    r1, r2 = params.length_R1, params.length_R2
+    r1, r2 = params.length_R1, params.length_R2::Int
     min_offset = Int(params.insert_size.lower) - r2
     max_offset = max_insert - r2
     max_n_r1, max_n_r2 = max_read_ns(r1), max_read_ns(r2)
@@ -80,6 +80,29 @@ function has_usable_read_pair(seq::LongDNA{4}, params::SimParams, max_insert::In
     return false
 end
 
+# Scan R1 windows that leave room for the minimum number of inserts.
+function has_usable_single_read(seq::LongDNA{4}, params::SimParams, min_fragments::Int)::Bool
+    n = length(seq)
+    r1 = params.length_R1
+    min_insert = min_insert_length(params)
+    last_start = params.circular ? n : n - min_insert + 1
+    last_start_with_room_after = n - min_fragments * min_insert + 1
+    first_start_with_room_before = (min_fragments - 1) * min_insert + 1
+    max_ns = max_read_ns(r1)
+    n_bases_N = count(i -> seq[i] == DNA_N, 1:r1)
+
+    for start in 1:last_start
+        if n_bases_N <= max_ns &&
+           (params.circular || start <= last_start_with_room_after || start >= first_start_with_room_before)
+            return true
+        end
+        if start < last_start
+            n_bases_N += (seq[mod1(start + r1, n)] == DNA_N) - (seq[start] == DNA_N)
+        end
+    end
+    return false
+end
+
 function validate_contig(seq::LongDNA{4}, n_bases_N::Int, params::SimParams, label::String)
     n = length(seq)
     min_insert = min_insert_length(params)
@@ -93,17 +116,24 @@ function validate_contig(seq::LongDNA{4}, n_bases_N::Int, params::SimParams, lab
     remaining_insert_space = n - (min_fragments - 1) * min_insert
 
     # Clean contigs and contigs with very few Ns need no placement scan.
-    if n_bases_N > min(max_read_ns(params.length_R1), max_read_ns(params.length_R2))
-        max_usable_insert = min(remaining_insert_space, max_insert) - 1
-        has_usable_read_pair(seq, params, max_usable_insert) ||
-            error("$label ($n bp) has no permitted insert with at most 5% Ns in each read.")
+    r2 = params.length_R2
+    shortest_read = min(params.length_R1, something(r2, params.length_R1))
+    if n_bases_N > max_read_ns(shortest_read)
+        if r2 === nothing
+            has_usable_single_read(seq, params, min_fragments) ||
+                error("$label ($n bp) has no permitted insert with at most 5% Ns in R1.")
+        else
+            max_usable_insert = min(remaining_insert_space, max_insert) - 1
+            has_usable_read_pair(seq, params, max_usable_insert) ||
+                error("$label ($n bp) has no permitted insert with at most 5% Ns in each read.")
+        end
     end
     return nothing
 end
 
-# Round up to the next whole pair so its genomic bases reach the requested depth.
-required_read_pairs(coverage::Real, effective_length::Int, pair_length::Int)::Int =
-    ceil(Int, coverage * effective_length / pair_length)
+# Round up to a whole fragment so the emitted genomic bases reach the requested depth.
+required_fragments(coverage::Real, effective_length::Int, bases_per_fragment::Int)::Int =
+    ceil(Int, coverage * effective_length / bases_per_fragment)
 
 """
 `process_fasta(fasta::String, haplotype::Int, coverage::Float64, read_len::Vector{Int}; mask::Bool=false, params=nothing)`
@@ -113,7 +143,7 @@ Use `mask=true` to replace Ns with random bases. Pass `params` to check each con
 """
 function process_fasta(fasta::String, haplotype::Int, coverage::Float64, read_len::Vector{Int}; mask::Bool = false, params::Union{Nothing,SimParams} = nothing)::Vector{Schema}
     #fai = index_fasta(fasta)
-    pair_length = sum(read_len)
+    bases_per_fragment = sum(read_len)
     FASTAReader(safe_read(fasta), index=nothing, copy=false) do _fasta
         map(_fasta) do contig
             chrom = String(identifier(contig))
@@ -126,8 +156,8 @@ function process_fasta(fasta::String, haplotype::Int, coverage::Float64, read_le
                 validate_contig(seq, n_bases_N, params, "Contig '$chrom' in '$fasta'")
             end
             effective_length = length(seq) - n_bases_N
-            pairs_required = required_read_pairs(coverage, effective_length, pair_length)
-            Schema(haplotype, chrom, pairs_required, seq)
+            fragments_required = required_fragments(coverage, effective_length, bases_per_fragment)
+            Schema(haplotype, chrom, fragments_required, seq)
         end
     end
 end

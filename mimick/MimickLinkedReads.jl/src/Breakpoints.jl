@@ -87,22 +87,22 @@ end
 #end
 
 """
-    extract_sequences!(molecule::ProcessedMolecule, sequence::LongDNA{4}, r1_len::Int, r2_len::Int)
+    extract_sequences!(molecule::ProcessedMolecule, sequence::LongDNA{4}, r1_len::Int, r2_len::Union{Nothing,Int})
 
 Given a `sequence`, a `ProcessedMolecule` containing breakpoints and read 1/read 2 lengths,
 updates `molecule.read_sequences` and returns whether every read passed the N limit.
 """
-function extract_sequences!(molecule::ProcessedMolecule, sequence::LongDNA{4}, r1_len::Int, r2_len::Int)
+function extract_sequences!(molecule::ProcessedMolecule, sequence::LongDNA{4}, r1_len::Int, r2_len::Union{Nothing,Int})
     r1_max_n = max_read_ns(r1_len)
-    r2_max_n = max_read_ns(r2_len)
     for (i, breakpoint) in enumerate(molecule.insert_breakpoints)
         R1 = circular_index_R2(sequence, first(breakpoint):(first(breakpoint) + r1_len - 1))
-        R2 = circular_index_R1(sequence, (last(breakpoint) - r2_len + 1):last(breakpoint))
-        if count(==('N'), R1) > r1_max_n || count(==('N'), R2) > r2_max_n
-            return false
-        end
+        count(==('N'), R1) <= r1_max_n || return false
         molecule.read_sequences.first[i] = R1
-        molecule.read_sequences.second[i] = R2
+        if r2_len !== nothing
+            R2 = circular_index_R1(sequence, (last(breakpoint) - r2_len + 1):last(breakpoint))
+            count(==('N'), R2) <= max_read_ns(r2_len) || return false
+            molecule.read_sequences.second[i] = R2
+        end
     end
     return true
 end
@@ -249,7 +249,7 @@ all the necessary information to convert the sequences into barcoded FASTQ forma
 """
 function get_sequences(schema::Schema, params::SimParams, barcode::String, molecule_length::Int, fragments::Vector{Int})::ProcessedMolecule
     n_frags = length(fragments)
-    molecule = ProcessedMolecule(schema, barcode, n_frags)
+    molecule = ProcessedMolecule(schema, barcode, n_frags; paired_end=params.length_R2 !== nothing)
     molecule.barcode = barcode
     seq_len = length(schema.sequence)
     last_start = params.circular ? seq_len : seq_len - molecule_length + 1

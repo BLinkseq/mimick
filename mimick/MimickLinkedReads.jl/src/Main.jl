@@ -1,9 +1,6 @@
-function paired_read_lengths(read_length::Vector{Int})
+function normalize_read_lengths(read_length::Vector{Int})
     isempty(read_length) && throw(ArgumentError("Provide at least one read length."))
-    if length(read_length) == 1
-        @info "Only one read length was provided. Using it for both reads."
-        return fill(only(read_length), 2)
-    elseif length(read_length) > 2
+    if length(read_length) > 2
         @info "More than two read lengths were provided. Using the first two."
         return read_length[1:2]
     end
@@ -14,7 +11,7 @@ end
     mimick(fasta::Vector{String}, format::String; kwargs...) -> Nothing
 
 The wrapper function that simulates linked-reads in a given `format` for a single sample using the input Vector of `fasta` haplotypes.
-Writes one pair of R1 and R2 reads. The `format` is expected to be one of `"haplotagging"`, `"stlfr"`, `"tellseq"`, `"tenx"`, `"standard"`,
+Writes an R1 FASTQ and, in paired-end mode, an R2 FASTQ. The `format` is expected to be one of `"haplotagging"`, `"stlfr"`, `"tellseq"`, `"tenx"`, `"standard"`,
 `"standard:haplotagging"`, `"standard:stlfr"`
 
 ## Keyword Arguments
@@ -25,8 +22,8 @@ Writes one pair of R1 and R2 reads. The `format` is expected to be one of `"hapl
 - mol_length: `Int` of average molecule length, in bp (default: `80000`)
 - insert_length: `Int` of average length of inserts (molecule fragments) from which sequences are generated (default: `500`)
 - insert_range: Vector{Int} of absolute minimum and maximum`insert_length` allowed (default: `[300, 1200]`)
-- read_length: `Vector{Int}` of [R1,R2] read lengths in bp (default: `[150,150]`)
-- singletons: `Float64` if the proportion of barcodes that will have only one read pair (default: `0.70`)
+- read_length: `Vector{Int}` of read lengths in bp. Use [R1] for single-end or [R1,R2] for paired-end (default: `[150,150]`)
+- singletons: `Float64` if the proportion of barcodes that will have only one sequenced insert (default: `0.70`)
 - circular: `Bool` of whether to treat input FASTA contigs as circular DNA when simulating molecules (default: `false`)
 - attempts: `Int` of how many times to attempt creating a feasible molecule for a barcode before terminating with an error (default: `25`)
 - seed: `Int` of seed for randomization. Numbers >=0 will set the seed to that value, whereas negative numbers ignore setting a seed (default: `-1`)
@@ -37,18 +34,19 @@ function mimick(fasta::Vector{String}, format::String; prefix::String="simulated
     if seed >= 0
         Random.seed!(seed)
     end
-    read_length = paired_read_lengths(read_length)
-    params = SimParams(prefix, insert_length, insert_range, read_length[1], read_length[2], n_molecules, mol_length, mol_coverage, singletons; circular=circular, attempts=attempts)
+    read_length = normalize_read_lengths(read_length)
+    params = SimParams(prefix, insert_length, insert_range, first(read_length), get(read_length, 2, nothing), n_molecules, mol_length, mol_coverage, singletons; circular=circular, attempts=attempts)
     schema = setup_schema(fasta, coverage, read_length, mol_length; mask=mask, params=params)
     bc_fmt, fq_fmt = interperet_format(format)
     barcodes = setup_barcodes(bc_fmt)
     mkpath(dirname(prefix))
     filter!(is_incomplete, schema)
-    total_pairs = sum(contig -> contig.tracker.pairs_required, values(schema); init=0)
-    current_pairs = 0
-    progress = Progress(total_pairs; dt=0.25, barglyphs=BarGlyphs("[=> ]"), color=:yellow, enabled=!quiet)
+    total_fragments = sum(contig -> contig.tracker.fragments_required, values(schema); init=0)
+    current_fragments = 0
+    progress = Progress(total_fragments; dt=0.25, barglyphs=BarGlyphs("[=> ]"), color=:yellow, enabled=!quiet)
     R1 = BGZFWriter(open("$prefix.R1.fq.gz", "w"), n_workers=max(1, div(nthreads(), 2)))
-    R2 = BGZFWriter(open("$prefix.R2.fq.gz", "w"), n_workers=max(1, nthreads() - div(nthreads(), 2)))
+    R2 = params.length_R2 === nothing ? nothing :
+        BGZFWriter(open("$prefix.R2.fq.gz", "w"), n_workers=max(1, nthreads() - div(nthreads(), 2)))
     while !isempty(schema)
         candidates = keys(schema)
         n_mol = get_n_molecules(params)
@@ -61,23 +59,25 @@ function mimick(fasta::Vector{String}, format::String; prefix::String="simulated
             frags = calculate_insert_sizes(params, molsize)
             molecule = get_sequences(contig, params, get_next!(barcodes), molsize, frags)
             write(R1, format_R1(fq_fmt, molecule))
-            write(R2, format_R2(fq_fmt, molecule))
-            new_pairs = length(frags)
-            contig.tracker.pairs_current += new_pairs
-            current_pairs += new_pairs
+            if R2 !== nothing
+                write(R2, format_R2(fq_fmt, molecule))
+            end
+            new_fragments = length(frags)
+            contig.tracker.fragments_current += new_fragments
+            current_fragments += new_fragments
         end
-        update!(progress, current_pairs)
+        update!(progress, current_fragments)
         filter!(is_incomplete, schema)
     end
     close(R1)
-    close(R2)
+    R2 === nothing || close(R2)
 end
 
 """
     mimick(fasta::String, vcf:String, format::String; kwargs...) -> Nothing
 
 The wrapper function that simulates linked-reads in a given `format` for all the samples in `vcf`. There is a single `fasta` input file that each sample
-will have converted into its haplotypes by applying the SNP and INDEL variants in `vcf`. Assumes phased genotypes. Writes one pair of R1 and R2 reads per sample.
+will have converted into its haplotypes by applying the SNP and INDEL variants in `vcf`. Assumes phased genotypes. Writes an R1 FASTQ per sample and an R2 FASTQ in paired-end mode.
 
 The `format` is expected to be one of `"haplotagging"`, `"stlfr"`, `"tellseq"`, `"tenx"`, `"standard"`, `"standard:haplotagging"`, `"standard:stlfr"`
 
@@ -89,8 +89,8 @@ The `format` is expected to be one of `"haplotagging"`, `"stlfr"`, `"tellseq"`, 
 - mol_length: `Int` of average molecule length, in bp (default: `80000`)
 - insert_length: `Int` of average length of inserts (molecule fragments) from which sequences are generated (default: `500`)
 - insert_range: Vector{Int} of minimum and maximum insert sizes (default: `[300, 1200]`)
-- read_length: `Vector{Int}` of [R1,R2] read lengths in bp (default: `[150,150]`)
-- singletons: `Float64` if the proportion of barcodes that will have only one read pair (default: `0.7`)
+- read_length: `Vector{Int}` of read lengths in bp. Use [R1] for single-end or [R1,R2] for paired-end (default: `[150,150]`)
+- singletons: `Float64` if the proportion of barcodes that will have only one sequenced insert (default: `0.7`)
 - circular: `Bool` of whether to treat input FASTA contigs as circular DNA when simulating molecules (default: `false`)
 - attempts: `Int` of how many times to attempt creating a feasible molecule for a barcode before terminating with an error (default: `25`)
 - seed: `Int` of seed for randomization. Numbers >=0 will set the seed to that value, whereas negative numbers ignore setting a seed (default: `-1`)
@@ -101,16 +101,15 @@ function mimick(fasta::String, vcf::String, format::String; outdir::String="simu
     if seed >= 0
         Random.seed!(seed)
     end
-    read_length = paired_read_lengths(read_length)
-    params = SimParams(outdir, insert_length, insert_range, read_length[1], read_length[2], n_molecules, mol_length, mol_coverage, singletons; circular=circular, attempts=attempts)
+    read_length = normalize_read_lengths(read_length)
+    params = SimParams(outdir, insert_length, insert_range, first(read_length), get(read_length, 2, nothing), n_molecules, mol_length, mol_coverage, singletons; circular=circular, attempts=attempts)
     # Validate the simulated haplotypes after applying variants to the reference.
     master_schema = setup_schema(fasta, coverage, read_length, mol_length; mask=mask)
     bc_fmt, fq_fmt = interperet_format(format)
+    fmt = :VCF
     if endswith(lowercase(vcf), "bcf")
         error("BCF file type is not yet supported")
         fmt = :BCF
-    else
-        fmt = :VCF
     end
     samplenames = get_samples(vcf, fmt)
     mkpath(outdir)
@@ -124,7 +123,8 @@ function mimick(fasta::String, vcf::String, format::String; outdir::String="simu
         # variants are no longer needed, free it up
         variants = nothing
         R1 = SyncBGZFWriter(open("$outprefix.R1.fq.gz", "w"))
-        R2 = SyncBGZFWriter(open("$outprefix.R2.fq.gz", "w"))
+        R2 = params.length_R2 === nothing ? nothing :
+            SyncBGZFWriter(open("$outprefix.R2.fq.gz", "w"))
         while !isempty(schema)
             candidates = keys(schema)
             n_mol = get_n_molecules(params)
@@ -136,13 +136,15 @@ function mimick(fasta::String, vcf::String, format::String; outdir::String="simu
                 frags = calculate_insert_sizes(params, molsize)
                 molecule = get_sequences(contig, params, get_next!(barcodes), molsize, frags)
                 write(R1, format_R1(fq_fmt, molecule))
-                write(R2, format_R2(fq_fmt, molecule))
-                contig.tracker.pairs_current += length(frags)
+                if R2 !== nothing
+                    write(R2, format_R2(fq_fmt, molecule))
+                end
+                contig.tracker.fragments_current += length(frags)
             end
             filter!(is_incomplete, schema)
         end
         close(R1)
-        close(R2)
+        R2 === nothing || close(R2)
         next!(progress)
     end
 end
