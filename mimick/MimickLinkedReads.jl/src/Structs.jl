@@ -20,6 +20,15 @@ function Base.show(io::IO, data::Mutation)
     print(io, "  alt: $(data.alt)")
 end
 
+# Multiplying the Gamma density by insert length gives αθ times the density
+# of Gamma(α + 1, θ). Integrate both densities over the allowed insert range.
+function mean_insert_span(distribution::Gamma, lower::Int, upper::Int)
+    shape, scale = Distributions.params(distribution)
+    log_mass = Distributions.logdiffcdf(distribution, upper, lower)
+    log_weighted_mass = Distributions.logdiffcdf(Gamma(shape + 1, scale), upper, lower)
+    return clamp(shape * scale * exp(log_weighted_mass - log_mass), lower, upper)
+end
+
 """
     SimParams(output_dir, prefix...)
 A Struct that holds all of the static parameters necessary for linked-read simulation, along with three
@@ -28,6 +37,7 @@ distributions that are sampled during simulation. The fields are:
     output_dir::String
     prefix::String
     insert_size::Distribution
+    mean_insert_size::Float64
     insert_size_buffer::Int
     length_R1::Int
     length_R2::Int
@@ -42,6 +52,7 @@ struct SimParams
     output_dir::String
     prefix::String
     insert_size::Distribution
+    mean_insert_size::Float64
     insert_size_buffer::Int
     length_R1::Int
     length_R2::Int
@@ -63,6 +74,8 @@ struct SimParams
         min_insert = max(lower, length_R1, length_R2)
         min_insert < upper || throw(ArgumentError("Maximum insert size ($upper bp) must exceed the minimum usable insert size ($min_insert bp)."))
         read_distance > 0 || throw(ArgumentError("Mean insert size must be positive."))
+        isfinite(molecule_coverage) && molecule_coverage > 0 ||
+            throw(ArgumentError("Molecule coverage must be finite and positive."))
         n_molecules != 0 || throw(ArgumentError("Molecules per barcode must be nonzero."))
         fake_std = trunc(Int, std([read_distance, insert_range...]))
         if molecule_coverage < 1
@@ -82,11 +95,10 @@ struct SimParams
         else
             _nmol = abs(n_molecules):abs(n_molecules)
         end
-        # read inserts distribution
-        _ins = truncated(Gamma(1.5, read_distance), lower=min_insert, upper=upper)
-        #_ins = truncated(Normal(read_distance, distance_stdev), lower = 200)
-        #return new(_outdir, _prefix, _ins, read_distance, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, singletons, attempts, circular)
-        return new(_outdir, _prefix, _ins, fake_std, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, singletons, attempts, circular)
+        insert_distribution = Gamma(1.5, read_distance)
+        insert_size = truncated(insert_distribution; lower=min_insert, upper=upper)
+        mean_insert_size = mean_insert_span(insert_distribution, min_insert, upper)
+        return new(_outdir, _prefix, insert_size, mean_insert_size, fake_std, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, singletons, attempts, circular)
     end
 end
 

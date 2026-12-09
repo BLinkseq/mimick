@@ -152,11 +152,12 @@ When singletons are disabled, sample only lengths that can fit at least two inse
 If the contig is shorter than the configured sampling lower bound, use the full contig.
 """
 function get_molecule_size(params::SimParams, seq_len::Int)::Int
+    min_frags = params.singletons == 0 ? 2 : 1
+    minimum_size = min_molecule_size(params, min_frags)
+    seq_len >= minimum_size ||
+        throw(ArgumentError("A $seq_len bp contig needs at least $minimum_size bp to sample $min_frags insert(s)."))
+    lower = max(params.lowerbound, minimum_size)
     if params.singletons == 0
-        minimum_size = min_molecule_size(params, 2)
-        seq_len >= minimum_size ||
-            throw(ArgumentError("A $seq_len bp contig needs at least $minimum_size bp to sample two inserts."))
-        lower = max(params.lowerbound, minimum_size)
         if lower >= seq_len
             return seq_len
         end
@@ -168,11 +169,11 @@ function get_molecule_size(params::SimParams, seq_len::Int)::Int
     # attempt getting a molecule size 30x before falling back to
     # the sequence length
     attempts = 0
-    while (molecule_length > seq_len || molecule_length < params.lowerbound) && attempts < 30
+    while (molecule_length > seq_len || molecule_length < lower) && attempts < 30
         attempts += 1
         molecule_length = rand(params.molecule_length)
     end
-    molecule_length = min(max(molecule_length, params.lowerbound), seq_len)
+    molecule_length = min(max(molecule_length, lower), seq_len)
     #DEBUG
     #println(stderr, trunc(Int, molecule_length))
     return trunc(Int, molecule_length)
@@ -181,43 +182,34 @@ end
 """
     calculate_n_frags(params::SimParams, molsize::Int) -> Int
 
-Calculate the number of fragments to create for a molecule based on the
-molecule size and coverage requested.
+Draw the insert count for a molecule. Coverage below one targets the fraction
+of the molecule spanned by inserts. Coverage of one or more targets a mean insert count.
+The count is subject to the singleton setting and the molecule's capacity.
 """
 function calculate_n_frags(params::SimParams, molsize::Int)::Int
-    # if a singleton proportion is provided, conditionally drop the number of reads to 1
-    if params.singletons > 0.0 && rand() <= params.singletons
+    capacity = div(molsize - 1, min_insert_length(params))
+    min_frags = params.singletons == 0 ? 2 : 1
+    capacity >= min_frags ||
+        throw(ArgumentError("A $molsize bp molecule cannot fit $min_frags sampled insert(s)."))
+
+    if capacity == 1 || (params.singletons > 0 && rand() < params.singletons)
         return 1
     end
 
-    max_possible = molsize / params.insert_size.upper
-    if params.singletons == 0
-        molsize >= min_molecule_size(params, 2) ||
-            throw(ArgumentError("A $molsize bp molecule cannot fit two sampled inserts."))
-        # Allow two inserts if their minimum sizes fit, even when their maximum sizes do not.
-        max_possible = max(2.0, max_possible)
-    elseif 1 <= max_possible < 2
-        return 1
+    target = params.molecule_coverage
+    if target < 1
+        target = target * molsize / params.mean_insert_size
     end
-
-    # figure out max inserts (fragments) necessary for coverage target when taking insert size maximum into account
-    if params.molecule_coverage < 1     # coverage was provided as a ratio of molecule size
-        # minimum of 2 inserts/fragments to avoid singletons, which were handled above
-        @fastmath max_possible = max(2.0, (molsize * params.molecule_coverage) / params.insert_size.upper)
-        _n = max(2.0, max_possible)
-    else
-        # molecule coverage given as an integer, convert to float
-        _n = Float64(params.molecule_coverage)
-        # set max_possible to be the naive version that isn't accounting for proportional coverage
-    end
-    max_possible >= 2.0 || error("A $molsize bp molecule is too short to sample a fragment count at the requested molecule coverage.")
-    # With only one possible fragment count, avoid sampling a zero-width distribution.
-    if max_possible == 2.0
+    if capacity == 2 || target <= 2
         return 2
     end
-    distGamma = truncated(Gamma(0.5, _n / 0.5), lower = 2.0, upper = max_possible)
-    N = rand(distGamma)
-    return trunc(Int, N)
+
+    # Every non-singleton starts with two inserts. Draw the remaining count so
+    # the uncapped mean is the requested target, then enforce the molecule's capacity.
+    extra = rand(Poisson(target - 2))
+    #DEBUG
+    #println(stderr, 2 + min(extra, capacity - 2))
+    return 2 + min(extra, capacity - 2)
 end
 
 """
@@ -228,36 +220,24 @@ should be simulated (and their lengths) from the molecule. Returns a `Vector{Int
 fragment lengths.
 """
 function calculate_insert_sizes(params::SimParams, molsize::Int)::Vector{Int}
-    n_reads = calculate_n_frags(params, molsize)
-    if params.singletons == 0 && n_reads * params.insert_size.upper > molsize
-        # Reserve the minimum span of all remaining inserts before each draw.
-        min_insert = min_insert_length(params)
-        remaining = molsize
-        read_sizes = Vector{Int}(undef, n_reads)
-        for i in eachindex(read_sizes)
-            upper = min(Int(params.insert_size.upper), remaining - (n_reads - i) * min_insert)
-            draw = rand(truncated(params.insert_size; upper=upper))
-            read_sizes[i] = min(trunc(Int, draw), upper - 1)
-            remaining -= read_sizes[i]
-        end
-        shuffle!(read_sizes)
-        return read_sizes
+    n_frags = calculate_n_frags(params, molsize)
+    max_insert = Int(params.insert_size.upper)
+    if n_frags <= div(molsize, max_insert)
+        return trunc.(Int, rand(params.insert_size, n_frags))
     end
-    read_sizes = rand(params.insert_size, n_reads)
-    attempts = 0
-    while sum(read_sizes) > molsize && attempts < params.attempts
-        attempts += 1
-        read_sizes = rand(params.insert_size, n_reads)
+
+    # Reserve the minimum span of all remaining inserts before each draw.
+    min_insert = min_insert_length(params)
+    remaining = molsize
+    insert_sizes = Vector{Int}(undef, n_frags)
+    for i in eachindex(insert_sizes)
+        upper = min(max_insert, remaining - (n_frags - i) * min_insert)
+        draw = rand(truncated(params.insert_size; upper=upper))
+        insert_sizes[i] = min(trunc(Int, draw), upper - 1)
+        remaining -= insert_sizes[i]
     end
-    out = trunc.(Int, read_sizes)
-    #TODO there should be some kind of tolerant conditional here for small contigs?
-    if sum(read_sizes) > molsize
-        println(stderr)
-        error(
-            "Failed to find practical read sizes less than molecule.\nMolecule Length: $molsize\nNumber of Reads: $n_reads\nInsert Lengths: $out\nTotal Insert Length: $(sum(out))",
-        )
-    end
-    return out
+    shuffle!(insert_sizes)
+    return insert_sizes
 end
 
 """
