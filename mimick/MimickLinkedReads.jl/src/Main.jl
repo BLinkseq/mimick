@@ -95,13 +95,14 @@ function mimick(
         candidates = keys(schema)
         n_mol = get_n_molecules(params)
         molecule_targets = rand(candidates, n_mol)
+        barcode = get_next!(barcodes)
         for target in molecule_targets
             contig = schema[target]
             # A contig can appear more than once in the sampled batch.
             is_incomplete(contig) || continue
             molsize = get_molecule_size(params, length(contig.sequence))
             frags = calculate_insert_sizes(params, molsize)
-            molecule = get_sequences(contig, params, get_next!(barcodes), molsize, frags)
+            molecule = get_sequences(contig, params, barcode, molsize, frags)
             write(R1, format_R1(fq_fmt, molecule))
             if R2 !== nothing
                 write(R2, format_R2(fq_fmt, molecule))
@@ -186,12 +187,13 @@ function mimick(fasta::String, vcf::String, format::String; outdir::String="simu
             candidates = keys(schema)
             n_mol = get_n_molecules(params)
             molecule_targets = rand(candidates, n_mol)
+            barcode = get_next!(barcodes)
             for target in molecule_targets
                 contig = schema[target]
                 is_incomplete(contig) || continue
                 molsize = get_molecule_size(params, length(contig.sequence))
                 frags = calculate_insert_sizes(params, molsize)
-                molecule = get_sequences(contig, params, get_next!(barcodes), molsize, frags)
+                molecule = get_sequences(contig, params, barcode, molsize, frags)
                 write(R1, format_R1(fq_fmt, molecule))
                 if R2 !== nothing
                     write(R2, format_R2(fq_fmt, molecule))

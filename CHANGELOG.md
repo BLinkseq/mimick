@@ -7,6 +7,7 @@
 - `N` nucleotides are now correctly scanned
 - better schema tracking to reduce going over-target
 - genomic coverage target more accurate in output
+- molecules-per is properly respected
 
 ## Breaking Changes
 - `--read-lengths` with a single length now produces single-end reads
