@@ -42,8 +42,9 @@ config = click.RichHelpConfiguration(
 @click.option('-s', '--seed', help='random seed for simulation', type=click.IntRange(min=-1, clamp = True), default=-1)
 @click.option('-f', '--format', 'fmt', help='FASTQ output format',show_default=True, default = "std:haplotagging", type = click.Choice(["10x", "stlfr", "standard", "std:haplotagging", "std:stlfr", "haplotagging", "tellseq"], case_sensitive=False))
 @click.option('-g', '--genomic-coverage', help='mean coverage (depth) target for simulated data', show_default=True, default=30.0, type=click.FloatRange(min=0.05))
+@click.option('-e', '--coverage-mode', type=click.Choice(['bases', 'inserts'], case_sensitive=False), default='bases', show_default=True, help='Count sequenced bases or full insert spans toward genomic coverage.')
 @click.option('-i', '--insert-length', help='min,mean,max outer distance between the two read ends in bp (total fragment length)', default="300,400,1200", show_default=True, type=FragmentLength())
-@click.option('-A', '--molecule-attempts', help='how many tries to create a molecule with <70% ambiguous bases', show_default=True, default=300, type=click.IntRange(min=5))
+@click.option('-A', '--molecule-attempts', help='how many tries to create a molecule with <5% ambiguous bases', show_default=True, default=300, type=click.IntRange(min=5))
 @click.option('-C', '--molecule-coverage', help='mean fraction of the molecule spanned by inserts if <1, else mean insert count (for non-singleton molecules)', default=0.2, show_default=True, type=click.FloatRange(min=0.00001))
 @click.option('-L', '--molecule-length', help='mean length of molecules in bp', show_default=True, default=80000, type=click.IntRange(min=300))
 @click.option('-N', '--molecules-per', help='mean number of unrelated molecules per barcode per chromosome, where a negative number (e.g. `-2`) will use a fixed number of unrelated molecules and a positive one will draw from a distribution', default=2, show_default=True, type=int)
@@ -51,7 +52,6 @@ config = click.RichHelpConfiguration(
 @click.option('-S', '--singletons', help='proportion of barcodes that will only have one sequenced insert', default=0, show_default=True, type=click.FloatRange(0,1))
 @click.option('-v', '--vcf', help='VCF-formatted file containing genotypes from which to create per-sample haplotypes', type = click.Path(exists=True, dir_okay=False, resolve_path=True, readable=True))
 @click.argument('fasta', type = click.Path(exists=True, dir_okay=False, resolve_path=True, readable=True), nargs = -1, required=True)
-@click.option('--coverage-mode', type=click.Choice(['bases', 'inserts'], case_sensitive=False), default='bases', show_default=True, help='Count sequenced bases or full insert spans toward genomic coverage.')
 def mimick(fasta, circular, quiet, mask_n, output_prefix, fmt, seed, threads, genomic_coverage, coverage_mode, insert_length,read_lengths,molecule_coverage, molecule_attempts, molecule_length, molecules_per, singletons, vcf):
     """
     Simulate linked-read FASTQ data for one or many individuals
