@@ -18,28 +18,18 @@ used, the `sequence` will have instances of `N` replaced with a random `ATCG` ba
 
 ```julia
 struct Schema
-    output_dir::String
-    prefix::String
-    insert_size::Distribution
-    mean_insert_size::Float64
-    insert_size_buffer::Int
-    length_R1::Int
-    length_R2::Union{Nothing,Int}
-    n_molecules::Union{UnitRange{Int},Distribution}
-    molecule_length::Distribution
-    molecule_coverage::Float64
-    coverage_mode::Symbol
-    singletons::Float64
-    attempts::Int
-    circular::Bool
+    haplotype::Int
+    chrom::String
+    tracker::SchemaTracker
+    sequence::LongSequence{DNAAlphabet{4}}
 ```
 
 If you aren't familiar with Julia code, the syntax is `name::Type`. The `SchemaTracker`
 is just two integers tracking the goal and the current total:
 ```julia
 mutable struct SchemaTracker
-    reads_current::Int
-    reads_required::Int
+    bases_current::Int
+    bases_required::Int
 ```
 
 What follows is all done in a loop

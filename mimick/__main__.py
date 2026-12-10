@@ -35,7 +35,7 @@ config = click.RichHelpConfiguration(
     title_style="yellow"
 )
 @click.option('-c', '--circular', is_flag= True, default = False, help = 'contigs are circular/prokaryotic')
-@click.option('-o', '--output-prefix', help='output file prefix', type = click.Path(exists = False, writable=True, resolve_path=True), default = "simulated/", show_default=True)
+@click.option('-o', '--output-prefix', help='output file prefix', type = click.Path(exists = False, writable=True, resolve_path=True), default = "simulated/SIM", show_default=True)
 @click.option('-q', '--quiet', is_flag= True, default = False, help = 'toggle to hide progress bar')
 @click.option('-m', '--mask-n', is_flag= True, default = False, help = 'Replace Ns in the fasta file(s) with random ATCG bases')
 @click.option('-t', '--threads', help='number of threads to use for multi-sample simulation', type=click.IntRange(min=2), default=2, show_default=True)

@@ -6,7 +6,6 @@ import gzip
 import sys
 from contextlib import nullcontext
 
-
 def summarize(handle):
     print("barcode\tmolecule\tinserts\tinsertLengths")
     current = None
@@ -25,20 +24,30 @@ def summarize(handle):
         name, *tags = line.split()
         barcode = next((tag[5:] for tag in tags if tag.startswith("BX:Z:")), "")
         try:
-            chrom_hap, molecule, insert = name[1:].split("|")
+            fields = name[1:].split("|")
+            if len(fields) not in (3, 4):
+                raise ValueError
+
+            chrom_hap, molecule, insert = fields[:3]
+            tenx_barcode = fields[3] if len(fields) == 4 else ""
             coords, stlfr_marker, stlfr_barcode = insert.partition("#")
             start_text, end_text, *tellseq_barcode = coords.split(":", 2)
             start = int(start_text)
             end = int(end_text.split("/", 1)[0])
         except ValueError:
             raise ValueError(f"line {line_number}: invalid Mimick header") from None
+
         if not barcode:
-            if stlfr_marker:
+            if tenx_barcode:
+                barcode = tenx_barcode
+            elif stlfr_marker:
                 barcode = stlfr_barcode
             elif tellseq_barcode:
                 barcode = tellseq_barcode[0]
         if not barcode:
-            raise ValueError(f"line {line_number}: missing BX:Z, stLFR, or TELL-Seq barcode")
+            raise ValueError(
+                f"line {line_number}: missing BX:Z, 10x, stLFR, or TELL-Seq barcode"
+            )
         if end < start:
             raise ValueError(f"line {line_number}: insert end precedes its start")
 

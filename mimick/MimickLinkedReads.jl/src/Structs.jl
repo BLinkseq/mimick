@@ -100,7 +100,19 @@ struct SimParams
         else
             _nmol = abs(n_molecules):abs(n_molecules)
         end
-        insert_distribution = Gamma(1.5, read_distance)
+        # truncated mean is increasing in scale, so bisect for the requested mean
+        function calibrated_scale(target, shape, lo, hi)
+            a, b = 1e-3, 1e7
+            for _ in 1:100
+                mid = (a + b) / 2
+                m = mean_insert_span(Gamma(shape, mid), lo, hi)
+                m < target ? (a = mid) : (b = mid)
+            end
+            return (a + b) / 2
+        end
+        min_insert <= read_distance <= upper ||
+            throw(ArgumentError("Mean insert size must be between the usable minimum and maximum."))
+        insert_distribution = Gamma(1.5, calibrated_scale(read_distance, 1.5, min_insert, upper))
         insert_size = truncated(insert_distribution; lower=min_insert, upper=upper)
         mean_insert_size = mean_insert_span(insert_distribution, min_insert, upper)
         return new(_outdir, _prefix, insert_size, mean_insert_size, fake_std, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, coverage_mode, singletons, attempts, circular)
