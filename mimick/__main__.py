@@ -43,7 +43,7 @@ config = click.RichHelpConfiguration(
 @click.option('-f', '--format', 'fmt', help='FASTQ output format',show_default=True, default = "std:haplotagging", type = click.Choice(["10x", "stlfr", "standard", "std:haplotagging", "std:stlfr", "haplotagging", "tellseq"], case_sensitive=False))
 @click.option('-g', '--genomic-coverage', help='mean coverage (depth) target for simulated data', show_default=True, default=30.0, type=click.FloatRange(min=0.05))
 @click.option('-e', '--coverage-mode', type=click.Choice(['bases', 'inserts'], case_sensitive=False), default='bases', show_default=True, help='Count sequenced bases or full insert spans toward genomic coverage.')
-@click.option('-i', '--insert-length', help='min,mean,max outer distance between the two read ends in bp (total fragment length)', default="300,400,1200", show_default=True, type=FragmentLength())
+@click.option('-i', '--insert-length', help='min,mean,max outer distance between the two read ends in bp (total fragment length)', default="300,350,800", show_default=True, type=FragmentLength())
 @click.option('-A', '--molecule-attempts', help='how many tries to create a molecule with <5% ambiguous bases', show_default=True, default=300, type=click.IntRange(min=5))
 @click.option('-C', '--molecule-coverage', help='mean fraction of the molecule spanned by inserts if <1, else mean insert count (for non-singleton molecules)', default=0.2, show_default=True, type=click.FloatRange(min=0.00001))
 @click.option('-L', '--molecule-length', help='mean length of molecules in bp', show_default=True, default=80000, type=click.IntRange(min=300))

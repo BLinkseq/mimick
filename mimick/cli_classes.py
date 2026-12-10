@@ -45,6 +45,6 @@ class FragmentLength(_click.ParamType):
             self.fail(f"Minimum fragment length must must be at least 50 bp. (input: {MIN})", param, ctx)
         if MAX < MIN:
             self.fail(f"Maximum fragment length must be equal or greater than minimum. (input: {MAX})", param, ctx)
-        if MIN <= MEAN <= MAX:
+        if not MIN <= MEAN <= MAX:
             self.fail(f"Mean fragment length must be between minimum and maximum. (input: {MEAN})", param, ctx)
         return [MIN, MEAN, MAX]
