@@ -157,7 +157,6 @@ end
 function build_sample_schema(schema::Dict{String,Schema}, variants::Dict{String,Vector{Mutation}},
                              coverage::Real, params::SimParams, sample::String)
     d = Dict{String,Schema}()
-    bases_per_fragment = params.length_R1 + something(params.length_R2, 0)
     for (key, mutations) in variants
         chrom, haplotype_text = rsplit(key, '_'; limit=2)
         haplotype = parse(Int, haplotype_text)
@@ -173,8 +172,8 @@ function build_sample_schema(schema::Dict{String,Schema}, variants::Dict{String,
         n_bases_N = count(==(DNA_N), seq)
         label = "Contig '$chrom', haplotype $haplotype, sample '$sample'"
         validate_contig(seq, n_bases_N, params, label)
-        fragments_required = required_fragments(coverage, length(seq) - n_bases_N, bases_per_fragment)
-        d[key] = Schema(haplotype, String(chrom), fragments_required, seq)
+        bases_required = required_coverage_bases(coverage, length(seq) - n_bases_N)
+        d[key] = Schema(haplotype, String(chrom), bases_required, seq)
     end
     return d
 end

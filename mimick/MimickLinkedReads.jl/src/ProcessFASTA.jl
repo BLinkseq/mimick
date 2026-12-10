@@ -131,19 +131,16 @@ function validate_contig(seq::LongDNA{4}, n_bases_N::Int, params::SimParams, lab
     return nothing
 end
 
-# Round up to a whole fragment so the emitted genomic bases reach the requested depth.
-required_fragments(coverage::Real, effective_length::Int, bases_per_fragment::Int)::Int =
-    ceil(Int, coverage * effective_length / bases_per_fragment)
+required_coverage_bases(coverage::Real, effective_length::Int)::Int =
+    ceil(Int, coverage * effective_length)
 
 """
-`process_fasta(fasta::String, haplotype::Int, coverage::Float64, read_len::Vector{Int}; mask::Bool=false, params=nothing)`
+`process_fasta(fasta::String, haplotype::Int, coverage::Float64; mask::Bool=false, params=nothing)`
 
 Read an input fasta and return a Vector of `Schema` objects, one for each contig in the file.
 Use `mask=true` to replace Ns with random bases. Pass `params` to check each contig for feasibility.
 """
-function process_fasta(fasta::String, haplotype::Int, coverage::Float64, read_len::Vector{Int}; mask::Bool = false, params::Union{Nothing,SimParams} = nothing)::Vector{Schema}
-    #fai = index_fasta(fasta)
-    bases_per_fragment = sum(read_len)
+function process_fasta(fasta::String, haplotype::Int, coverage::Float64; mask::Bool = false, params::Union{Nothing,SimParams} = nothing)::Vector{Schema}
     FASTAReader(safe_read(fasta), index=nothing, copy=false) do _fasta
         map(_fasta) do contig
             chrom = String(identifier(contig))
@@ -156,15 +153,15 @@ function process_fasta(fasta::String, haplotype::Int, coverage::Float64, read_le
                 validate_contig(seq, n_bases_N, params, "Contig '$chrom' in '$fasta'")
             end
             effective_length = length(seq) - n_bases_N
-            fragments_required = required_fragments(coverage, effective_length, bases_per_fragment)
-            Schema(haplotype, chrom, fragments_required, seq)
+            bases_required = required_coverage_bases(coverage, effective_length)
+            Schema(haplotype, chrom, bases_required, seq)
         end
     end
 end
 
 """
-`setup_schema(fasta_files::Vector{String}, coverage::Union{Int,Float64}, read_len::Vector{Int}, mol_length::Int; mask::Bool=false)`
-`setup_schema(fasta_file::String, coverage::Union{Int,Float64}, read_len::Vector{Int}, mol_length::Int; mask::Bool=false)`
+`setup_schema(fasta_files::Vector{String}, coverage::Union{Int,Float64}, mol_length::Int; mask::Bool=false)`
+`setup_schema(fasta_file::String, coverage::Union{Int,Float64}, mol_length::Int; mask::Bool=false)`
 
 Iterate through input `fasta_files` or `fasta_file` to return a `Dict` of `Schema`. If given
 a single FASTA input, all Schema will have `.haplotype` set to `0`. If given a Vector of FASTA
@@ -173,13 +170,13 @@ the key with an underscore (e.g. `chr1_1 => Schema`, `chr1_2 => Schema`, etc.). 
 to check sequence length and output a notice about handling contigs smaller than specific mean molecule length.
 Use `mask=true` to replace Ns in the fasta file(s) with random ATCG bases.
 """
-setup_schema(fasta_file::String, coverage::Union{Int,Float64}, read_len::Vector{Int}, mol_length::Int; kwargs...) =
-    setup_schema(String[fasta_file], coverage, read_len, mol_length; kwargs...)
+setup_schema(fasta_file::String, coverage::Union{Int,Float64}, mol_length::Int; kwargs...) =
+    setup_schema(String[fasta_file], coverage, mol_length; kwargs...)
 
-function setup_schema(fasta_files::Vector{String}, coverage::Union{Int,Float64}, read_len::Vector{Int}, mol_length::Int; mask::Bool=false, params::Union{Nothing,SimParams}=nothing)::Dict{String,Schema}
+function setup_schema(fasta_files::Vector{String}, coverage::Union{Int,Float64}, mol_length::Int; mask::Bool=false, params::Union{Nothing,SimParams}=nothing)::Dict{String,Schema}
     d = Dict{String,Schema}()
     @inbounds for (i, j) in enumerate(fasta_files)
-        schemas = process_fasta(j, i, Float64(coverage), read_len, mask = mask, params = params)
+        schemas = process_fasta(j, i, Float64(coverage); mask=mask, params=params)
         @simd for _schema in schemas
             d[join([_schema.chrom, _schema.haplotype], "_")] = _schema
         end

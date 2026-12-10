@@ -44,6 +44,7 @@ distributions that are sampled during simulation. The fields are:
     n_molecules::Union{UnitRange{Int},Distribution}
     molecule_length::Distribution
     molecule_coverage::Float64
+    coverage_mode::Symbol
     singletons::Float64
     attempts::Int
     circular::Bool
@@ -60,10 +61,11 @@ struct SimParams
     n_molecules::Union{UnitRange{Int},Distribution}
     molecule_length::Distribution
     molecule_coverage::Float64
+    coverage_mode::Symbol
     singletons::Float64
     attempts::Int
     circular::Bool
-    function SimParams(prefix, read_distance, insert_range, length_R1, length_R2, n_molecules, molecule_length, molecule_coverage, singletons; circular::Bool = false, attempts::Int = 50)
+    function SimParams(prefix, read_distance, insert_range, length_R1, length_R2, n_molecules, molecule_length, molecule_coverage, singletons; circular::Bool = false, attempts::Int = 50, coverage_mode::Symbol = :bases)
         _prefix = Base.Filesystem.basename(prefix)
         _outdir = Base.Filesystem.dirname(prefix)
         length_R1 > 0 && (length_R2 === nothing || length_R2 > 0) ||
@@ -77,6 +79,8 @@ struct SimParams
         read_distance > 0 || throw(ArgumentError("Mean insert size must be positive."))
         isfinite(molecule_coverage) && molecule_coverage > 0 ||
             throw(ArgumentError("Molecule coverage must be finite and positive."))
+        coverage_mode in (:bases, :inserts) ||
+            throw(ArgumentError("coverage_mode must be :bases or :inserts."))
         n_molecules != 0 || throw(ArgumentError("Molecules per barcode must be nonzero."))
         fake_std = trunc(Int, std([read_distance, insert_range...]))
         if molecule_coverage < 1
@@ -99,24 +103,24 @@ struct SimParams
         insert_distribution = Gamma(1.5, read_distance)
         insert_size = truncated(insert_distribution; lower=min_insert, upper=upper)
         mean_insert_size = mean_insert_span(insert_distribution, min_insert, upper)
-        return new(_outdir, _prefix, insert_size, mean_insert_size, fake_std, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, singletons, attempts, circular)
+        return new(_outdir, _prefix, insert_size, mean_insert_size, fake_std, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, coverage_mode, singletons, attempts, circular)
     end
 end
 
 """
-    SchemaTracker(fragments_current::Int, fragments_required::Int)
-A mutable Struct used to keep track of the number of sequenced fragments simulated for a given Schema. Exclusively used
+    SchemaTracker(bases_current::Int, bases_required::Int)
+A mutable Struct used to keep track of the number of bases credited toward genomic coverage for a given Schema. Exclusively used
 as a field in a Schema object.
 """
 mutable struct SchemaTracker
-    fragments_current::Int
-    fragments_required::Int
+    bases_current::Int
+    bases_required::Int
 end
 
 function Base.show(io::IO, data::SchemaTracker)
     println(io, "SchemaTracker Object")
-    println(io, "  Fragments Required: ", data.fragments_required)
-    println(io, "  Fragments Written: ", data.fragments_current)
+    println(io, "  Coverage Bases Required: ", data.bases_required)
+    println(io, "  Coverage Bases Simulated: ", data.bases_current)
 end
 
 """
@@ -128,8 +132,8 @@ struct Schema
     chrom::String
     tracker::SchemaTracker
     sequence::LongSequence{DNAAlphabet{4}}
-    function Schema(haplotype::Int, chrom::String, fragments_required::Int, sequence::LongSequence{DNAAlphabet{4}})
-        new(haplotype, chrom, SchemaTracker(0, fragments_required), sequence)
+    function Schema(haplotype::Int, chrom::String, bases_required::Int, sequence::LongSequence{DNAAlphabet{4}})
+        new(haplotype, chrom, SchemaTracker(0, bases_required), sequence)
     end
 end
 
@@ -139,8 +143,8 @@ function Base.show(io::IO, data::Schema)
         val = getfield(data, i)
         if i == :tracker
             println(io, "  tracker::SchemaTracker")
-            println(io, "    fragments_required::Int64 ", data.tracker.fragments_required)
-            println(io, "    fragments_current::Int64 ", data.tracker.fragments_current)
+            println(io, "    bases_required::Int64 ", data.tracker.bases_required)
+            println(io, "    bases_current::Int64 ", data.tracker.bases_current)
         elseif i == :sequence
             println(io, "  $i::", typeof(val), " length $(length(val))")
         else

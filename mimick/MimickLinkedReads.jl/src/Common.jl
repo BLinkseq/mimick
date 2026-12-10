@@ -74,7 +74,15 @@ function interperet_format(fmt::String)::Tuple{Symbol,Symbol}
 end
 
 
-is_incomplete(schema::Schema)::Bool = schema.tracker.fragments_current < schema.tracker.fragments_required
+# Each insert contributes its full span once in physical coverage mode.
+function coverage_bases(params::SimParams, inserts::Vector{Int})::Int
+    if params.coverage_mode === :inserts
+        return sum(inserts)
+    end
+    return length(inserts) * (params.length_R1 + something(params.length_R2, 0))
+end
+
+is_incomplete(schema::Schema)::Bool = schema.tracker.bases_current < schema.tracker.bases_required
 is_incomplete(entry::Pair{String,Schema})::Bool = is_incomplete(entry.second)
 
 """

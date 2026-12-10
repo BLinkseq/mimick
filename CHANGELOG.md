@@ -1,5 +1,3 @@
-
-
 ## Features
 - single-end reads are now supported
 - early detection of impossible parameter combinations
@@ -12,7 +10,8 @@
 
 ## Breaking Changes
 - `--read-lengths` with a single length now produces single-end reads
-- `--insert-stdev` no longer exists and is replaced with `--insert-range`
+- `--insert-stdev` and `--insert-size` are replaced with `--insert-length`
+  - `--insert-length min,mean,max` now handles it all (see below)
 - the `standard` prefix for `--format` options has been shortened to `std` (e.g., `std:haplotagging`)
 
 ## New simulation strategy (breaking)
@@ -21,6 +20,6 @@ There was a considerable revision of how molecule and insert sampling happens.
 - insert (fragment) counts per molecule are drawn from a poisson distribution (previously exponential)
   - this new model better respects singleton ratios, creating a hard minimum of 2 fragments per molecules
   when singletons=0 and _additional_ inserts are drawn from a poisson distribution
-- insert sizes are now bound by `--insert-range` to reflect library size selection
+- insert sizes are now bound by the `min` and `max` of `--insert-length` to reflect library size selection
 
 
