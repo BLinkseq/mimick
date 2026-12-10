@@ -49,24 +49,20 @@ jobs:
 
       - name: Test Single Sample ${{ matrix.linktype }}
         run: |
-          mimick -t 4 --quiet -g 10 --format ${{ matrix.linktype }} \
-            -o single_sample/${{ steps.safe.outputs.linktype }} test/hap1.fa.gz test/hap2.fa.gz &&\
+          mimick -t 4 --quiet -g 10 --format ${{ matrix.linktype }} -o single_sample/${{ steps.safe.outputs.linktype }} test/hap1.fa.gz test/hap2.fa.gz &&\
           zcat single_sample/${{ steps.safe.outputs.linktype }}.R1.fq.gz | head -8
 
       - name: Test Single Sample ${{ matrix.linktype }} with masking
         run: |
-          mimick -t 4 --quiet -g 10 --mask-n --format ${{ matrix.linktype }} \
-            -o single_sample_mask/${{ steps.safe.outputs.linktype }} test/hap1.fa.gz test/hap2.fa.gz &&\
+          mimick -t 4 --quiet -g 10 --mask-n --format ${{ matrix.linktype }} -o single_sample_mask/${{ steps.safe.outputs.linktype }} test/hap1.fa.gz test/hap2.fa.gz &&\
           zcat single_sample_mask/${{ steps.safe.outputs.linktype }}.R1.fq.gz | head -8
 
       - name: Test Multisample ${{ matrix.linktype }}
         run: |
-          mimick -t 4 --quiet -g 5 --format ${{ matrix.linktype }} \
-            -o ${{ steps.safe.outputs.linktype }}/ --vcf test/test.vcf.gz test/fasta.fa.gz &&\
+          mimick -t 4 --quiet -g 5 --format ${{ matrix.linktype }} -o ${{ steps.safe.outputs.linktype }}/ --vcf test/test.vcf.gz test/fasta.fa.gz &&\
           zcat ${{ steps.safe.outputs.linktype }}/tsk_0.R1.fq.gz | head -8
 
       - name: Test Multisample ${{ matrix.linktype }} with masking
         run: |
-          mimick -t 4 --quiet -g 5 --mask-n --format ${{ matrix.linktype }} \
-            -o ${{ steps.safe.outputs.linktype }}_mask/ --vcf test/test.vcf.gz test/fasta.fa.gz &&\
+          mimick -t 4 --quiet -g 5 --mask-n --format ${{ matrix.linktype }} -o ${{ steps.safe.outputs.linktype }}_mask/ --vcf test/test.vcf.gz test/fasta.fa.gz &&\
           zcat ${{ steps.safe.outputs.linktype }}_mask/tsk_0.R1.fq.gz | head -8
