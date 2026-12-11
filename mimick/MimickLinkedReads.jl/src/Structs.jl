@@ -55,46 +55,63 @@ distributions that are sampled during simulation. The fields are:
 
     output_dir::String
     prefix::String
-    insert_size::Distribution
     mean_insert_size::Float64
-    insert_size_buffer::Int
     length_R1::Int
     length_R2::Union{Nothing,Int}
-    n_molecules::Union{UnitRange{Int},Distribution}
-    molecule_length::Distribution
+    lowerbound::Int
     molecule_coverage::Float64
     coverage_mode::Symbol
     singletons::Float64
     attempts::Int
     circular::Bool
+    insert_size::Distribution
+    n_molecules::Union{UnitRange{Int},Distribution}
+    molecule_length::Distribution
 """
 struct SimParams
     output_dir::String
     prefix::String
-    insert_size::InsertSize
     mean_insert_size::Float64
-    insert_size_buffer::Int
     length_R1::Int
-    length_R2::Union{Nothing,Int}
+    length_R2::Union{Nothing, Int}
     lowerbound::Int
-    n_molecules::Union{UnitRange{Int},Distribution}
-    molecule_length::Distribution
     molecule_coverage::Float64
     coverage_mode::Symbol
     singletons::Float64
     attempts::Int
     circular::Bool
-    function SimParams(prefix, insert_mean, insert_range, length_R1, length_R2, n_molecules, molecule_length, molecule_coverage, singletons; circular::Bool = false, attempts::Int = 50, coverage_mode::Symbol = :bases)
+    insert_size::InsertSize
+    n_molecules::Union{UnitRange{Int}, Distribution}
+    molecule_length::Distribution
+    function SimParams(
+        prefix,
+        insert_mean,
+        insert_range,
+        length_R1,
+        length_R2,
+        n_molecules,
+        molecule_length,
+        molecule_coverage,
+        singletons;
+        circular::Bool = false,
+        attempts::Int = 50,
+        coverage_mode::Symbol = :bases,
+    )
         _prefix = Base.Filesystem.basename(prefix)
         _outdir = Base.Filesystem.dirname(prefix)
         length_R1 > 0 && (length_R2 === nothing || length_R2 > 0) ||
             throw(ArgumentError("Read lengths must be positive."))
-        length(insert_range) == 2 || throw(ArgumentError("Provide a minimum and maximum insert size."))
+        length(insert_range) == 2 ||
+            throw(ArgumentError("Provide a minimum and maximum insert size."))
         lower, upper = insert_range
-        0 < lower < upper || throw(ArgumentError("Insert bounds must be positive and increasing."))
+        0 < lower < upper ||
+            throw(ArgumentError("Insert bounds must be positive and increasing."))
         # Each sequenced end must fit within the insert. Paired reads may overlap.
         min_insert = max(lower, length_R1, something(length_R2, 0))
-        min_insert < upper || throw(ArgumentError("Maximum insert size ($upper bp) must exceed the minimum usable insert size ($min_insert bp)."))
+        min_insert < upper ||
+            throw(ArgumentError(
+                "Maximum insert size ($upper bp) must exceed the minimum usable insert size ($min_insert bp).",
+            ))
         insert_mean > 0 || throw(ArgumentError("Mean insert size must be positive."))
         isfinite(molecule_coverage) && molecule_coverage > 0 ||
             throw(ArgumentError("Molecule coverage must be finite and positive."))
@@ -112,13 +129,17 @@ struct SimParams
             lowerbound = trunc(Int, molecule_coverage * (insert_mean + (0.75 * fake_std)))
         end
         # molecule size distributions
-        α = 3.0  # SPREAD VALUE
+        α = 3.0 # SPREAD VALUE
         mol_len_dist = Gamma(α, molecule_length / α)
         #_exp = truncated(Exponential(molecule_length), lower = lowerbound)
-        
+
         # number of molecules per barcode distribution
         if n_molecules > 0
-            _nmol = truncated(Gamma(1.0, n_molecules/1.0), lower = 1, upper = 2.5 * n_molecules)
+            _nmol = truncated(
+                Gamma(1.0, n_molecules / 1.0),
+                lower = 1,
+                upper = 2.5 * n_molecules,
+            )
             #truncated(Exponential(n_molecules), lower = 1, upper = 2.5*n_molecules)
         else
             _nmol = abs(n_molecules):abs(n_molecules)
@@ -128,9 +149,24 @@ struct SimParams
         concentration = 1.0
         insert_size = InsertSize(
             BetaBinomial(upper - lower, concentration * p, concentration * (1 - p)),
-            lower
+            lower,
         )
-        return new(_outdir, _prefix, insert_size, insert_mean, fake_std, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, coverage_mode, singletons, attempts, circular)
+        return new(
+            _outdir,
+            _prefix,
+            insert_mean,
+            length_R1,
+            length_R2,
+            lowerbound,
+            molecule_coverage,
+            coverage_mode,
+            singletons,
+            attempts,
+            circular,
+            insert_size,
+            _nmol,
+            mol_len_dist,
+        )
     end
 end
 
