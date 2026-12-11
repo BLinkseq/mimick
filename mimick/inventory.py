@@ -7,14 +7,14 @@ import sys
 from contextlib import nullcontext
 
 def summarize(handle):
-    print("barcode\tmolecule\tfragments\tfragmentLengths")
+    print("chromHap\tbarcode\tmolecule\tfragments\tfragmentLengths")
     current = None
     inserts = {}
 
     def write_molecule():
         barcode, _, molecule = current
         lengths = ", ".join(str(end - start + 1) for start, end in inserts)
-        print(f"{barcode}\t{molecule}\t{len(inserts)}\t[{lengths}]")
+        print(f"{chrom_hap}\t{barcode}\t{molecule}\t{len(inserts)}\t[{lengths}]")
 
     for line_number, line in enumerate(handle, 1):
         # Mimick writes I for every quality score, so only headers start with @.

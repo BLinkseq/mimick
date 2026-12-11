@@ -49,7 +49,7 @@ config = click.RichHelpConfiguration(
 @click.option('-L', '--molecule-length', help='mean length of molecules in bp', show_default=True, default=80000, type=click.IntRange(min=300))
 @click.option('-N', '--molecules-per', help='mean number of unrelated molecules per barcode per chromosome, where a negative number (e.g. `-2`) will use a fixed number of unrelated molecules and a positive one will draw from a distribution', default=2, show_default=True, type=int)
 @click.option('-l', '--read-lengths', help='read lengths in bp. Use R1 for single-end or R1,R2 for paired-end.', default="150,150", show_default=True, type=ReadLengths())
-@click.option('-S', '--singletons', help='proportion of barcodes that will only have one sequenced insert', default=0, show_default=True, type=click.FloatRange(0,1))
+@click.option('-S', '--singletons', help='proportion of molecules that will only have one sequenced insert', default=0, show_default=True, type=click.FloatRange(0,1))
 @click.option('-v', '--vcf', help='VCF-formatted file containing genotypes from which to create per-sample haplotypes', type = click.Path(exists=True, dir_okay=False, resolve_path=True, readable=True))
 @click.argument('fasta', type = click.Path(exists=True, dir_okay=False, resolve_path=True, readable=True), nargs = -1, required=True)
 def mimick(fasta, circular, quiet, mask_n, output_prefix, fmt, seed, threads, genomic_coverage, coverage_mode, insert_length,read_lengths,molecule_coverage, molecule_attempts, molecule_length, molecules_per, singletons, vcf):

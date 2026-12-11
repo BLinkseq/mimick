@@ -99,6 +99,7 @@ struct SimParams
     )
         _prefix = Base.Filesystem.basename(prefix)
         _outdir = Base.Filesystem.dirname(prefix)
+        ## VALIDATIONS ##
         length_R1 > 0 && (length_R2 === nothing || length_R2 > 0) ||
             throw(ArgumentError("Read lengths must be positive."))
         length(insert_range) == 2 ||
@@ -118,9 +119,10 @@ struct SimParams
         coverage_mode in (:bases, :inserts) ||
             throw(ArgumentError("coverage_mode must be :bases or :inserts."))
         n_molecules != 0 || throw(ArgumentError("Molecules per barcode must be nonzero."))
-        min_insert <= insert_mean <= upper ||
+        lower < insert_mean < upper && insert_mean >= min_insert ||
             throw(ArgumentError(
-                "Mean insert size must be between the usable minimum and maximum.",
+                "Mean insert size must be strictly between the insert bounds " *
+                    "and at least the minimum usable insert size.",
             ))
         fake_std = trunc(Int, std([insert_mean, insert_range...]))
         if molecule_coverage < 1
@@ -145,12 +147,21 @@ struct SimParams
             _nmol = abs(n_molecules):abs(n_molecules)
         end
         # insert size distribution
-        p = (insert_mean - lower) / (upper - lower)
-        concentration = 1.0
-        insert_size = InsertSize(
-            BetaBinomial(upper - lower, concentration * p, concentration * (1 - p)),
-            lower,
-        )
+        if insert_mean == min_insert || insert_mean == upper
+            # A mean at either bound requires a fixed insert size.
+            insert_size = InsertSize(Binomial(0, 0.5), Int(insert_mean))
+        else
+            p = (insert_mean - min_insert) / (upper - min_insert)
+            concentration = 1.0
+            insert_size = InsertSize(
+                BetaBinomial(
+                    upper - min_insert,
+                    concentration * p,
+                    concentration * (1 - p),
+                ),
+                min_insert,
+            )
+        end
         return new(
             _outdir,
             _prefix,
