@@ -27,7 +27,7 @@ const eyeLayouts = [
         type="button"
         data-font-cycle
         data-eye-count="1"
-        aria-label="Reading font: System sans-serif. Next: Atkinson Hyperlegible Next."
+        aria-label="Current: System sans-serif. Next: Atkinson Hyperlegible Next."
         hidden
     >
         <svg
@@ -64,10 +64,14 @@ const eyeLayouts = [
 
 <script>
     const fonts = [
-        { id: "system", label: "System sans-serif" },
-        { id: "atkinson", label: "Atkinson Hyperlegible Next" },
-        { id: "lexend", label: "Lexend" },
-        { id: "opendyslexic", label: "OpenDyslexic" },
+        { id: "system", label: "System sans-serif", mode: "standard" },
+        {
+            id: "atkinson",
+            label: "Atkinson Hyperlegible Next",
+            mode: "low vision",
+        },
+        { id: "lexend", label: "Lexend", mode: "dyslexic 1" },
+        { id: "opendyslexic", label: "OpenDyslexic", mode: "dyslexic 2" },
     ];
 
     const root = document.documentElement;
@@ -86,7 +90,7 @@ const eyeLayouts = [
         for (const button of buttons) {
             button.dataset.eyeCount = String(index + 1);
             button.setAttribute("aria-label", label);
-            button.title = label;
+            button.title = `Change to ${next.mode} reading`;
             button.hidden = false;
         }
     }
@@ -129,7 +133,7 @@ const eyeLayouts = [
         flex-shrink: 0;
         border-inline-start: 1px solid var(--sl-color-gray-5);
     }
-    
+
     .font-and-language {
         display: inline-flex;
         align-items: center;
