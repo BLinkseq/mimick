@@ -1,11 +1,4 @@
-function normalize_read_lengths(read_length::Vector{Int})
-    isempty(read_length) && throw(ArgumentError("Provide at least one read length."))
-    if length(read_length) > 2
-        @info "More than two read lengths were provided. Using the first two."
-        return read_length[1:2]
-    end
-    return read_length
-end
+using BufferIO: BufWriter
 
 """
     mimick(fasta::Vector{String}, format::String; kwargs...) -> Nothing
@@ -23,7 +16,7 @@ Writes an R1 FASTQ and, in paired-end mode, an R2 FASTQ. The `format` is expecte
 - mol_length: `Int` of average molecule length, in bp (default: `80000`)
 - insert_length: `Vector{Int}` of min,mean,max insert/fragment lengths from which sequences are generated (default: `[300,400,1200]`)
 - read_length: `Vector{Int}` of read lengths in bp. Use [R1] for single-end or [R1,R2] for paired-end (default: `[150,150]`)
-- singletons: `Float64` if the proportion of barcodes that will have only one sequenced insert (default: `0.70`)
+- singletons: `Float64` if the proportion of barcodes that will have only one sequenced insert (default: `0.0`)
 - circular: `Bool` of whether to treat input FASTA contigs as circular DNA when simulating molecules (default: `false`)
 - attempts: `Int` of how many times to attempt creating a feasible molecule for a barcode before terminating with an error (default: `25`)
 - seed: `Int` of seed for randomization. Numbers >=0 will set the seed to that value, whereas negative numbers ignore setting a seed (default: `-1`)
@@ -41,7 +34,7 @@ function mimick(
     mol_length::Int64 = 80000,
     insert_length::Vector{Int} = [300,400,1200],
     read_length::Vector{Int} = [150, 150],
-    singletons::Float64 = 0.7,
+    singletons::Float64 = 0.0,
     circular::Bool = false,
     attempts::Int = 25,
     seed::Int = -1,
@@ -84,11 +77,12 @@ function mimick(
         color = :yellow,
         enabled = !quiet,
     )
-    R1 = BGZFWriter(open("$prefix.R1.fq.gz", "w"), n_workers = max(1, div(nthreads(), 2)))
+    file = BufWriter(open("$prefix.R1.fq.gz", "w"), 1 << 20) # 1 MiB
+    R1 = BGZFWriter(file; n_workers = max(1, div(nthreads(), 2)))
     R2 = params.length_R2 === nothing ?
         nothing :
         BGZFWriter(
-            open("$prefix.R2.fq.gz", "w"),
+            BufWriter(open("$prefix.R2.fq.gz", "w"), 1 << 20),
             n_workers = max(1, nthreads() - div(nthreads(), 2)),
         )
     while !isempty(schema)

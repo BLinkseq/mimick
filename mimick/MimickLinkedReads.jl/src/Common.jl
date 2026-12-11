@@ -93,3 +93,13 @@ Randomly sample a `Distribution` (or `UnitRange`) and return a rounded `Int`.
 @inline get_n_molecules(params::SimParams)::Int = get_n_molecules(params.n_molecules)
 @inline get_n_molecules(dist::Distribution{Univariate,Continuous})::Int = trunc(Int, rand(dist))
 @inline get_n_molecules(dist::UnitRange{Int})::Int = dist.start
+
+
+function normalize_read_lengths(read_length::Vector{Int})
+    isempty(read_length) && throw(ArgumentError("Provide at least one read length."))
+    if length(read_length) > 2
+        @info "More than two read lengths were provided. Using the first two."
+        return read_length[1:2]
+    end
+    return read_length
+end
