@@ -74,12 +74,16 @@ function interperet_format(fmt::String)::Tuple{Symbol,Symbol}
 end
 
 
-"""
-    is_incomplete(schema::Pair{String,Schema}) -> Bool
+# Each insert contributes its full span once in physical coverage mode.
+function coverage_bases(params::SimParams, inserts::Vector{Int})::Int
+    if params.coverage_mode === :inserts
+        return sum(inserts)
+    end
+    return length(inserts) * (params.length_R1 + something(params.length_R2, 0))
+end
 
-Given a "string" => Schema Pair, returns `true` if the current number of reads is equal less than the number of reads required.
-"""
-is_incomplete(schema::Pair{String,Schema})::Bool = schema.second.tracker.reads_current < schema.second.tracker.reads_required
+is_incomplete(schema::Schema)::Bool = schema.tracker.bases_current < schema.tracker.bases_required
+is_incomplete(entry::Pair{String,Schema})::Bool = is_incomplete(entry.second)
 
 """
     get_n_molecules(::SimParams) -> Int
@@ -87,5 +91,15 @@ is_incomplete(schema::Pair{String,Schema})::Bool = schema.second.tracker.reads_c
 Randomly sample a `Distribution` (or `UnitRange`) and return a rounded `Int`.
 """
 @inline get_n_molecules(params::SimParams)::Int = get_n_molecules(params.n_molecules)
-@inline get_n_molecules(dist::Distribution{Univariate,Continuous})::Int = trunc(Int, round(rand(dist), digits=0))
+@inline get_n_molecules(dist::Distribution{Univariate,Continuous})::Int = trunc(Int, rand(dist))
 @inline get_n_molecules(dist::UnitRange{Int})::Int = dist.start
+
+
+function normalize_read_lengths(read_length::Vector{Int})
+    isempty(read_length) && throw(ArgumentError("Provide at least one read length."))
+    if length(read_length) > 2
+        @info "More than two read lengths were provided. Using the first two."
+        return read_length[1:2]
+    end
+    return read_length
+end

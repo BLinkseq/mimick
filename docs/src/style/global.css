@@ -13,7 +13,7 @@
 }
 
 .sidebar-pane a[aria-current="page"] {
-    background: linear-gradient(40deg, #d59450ff, #7c377c);
+    background: var(--project-gradient);
     color: #fff;
 }
 
@@ -46,7 +46,7 @@ nav ul li details summary {
 /* TOC sidebar width */
 :root {
   --sl-toc-width: 16rem;
-  --sl-color-text-accent: #7c377c;
+  --sl-color-text-accent: var(--project-accent);
 }
 :root[data-theme='dark'] .card {
   border: none;
@@ -95,7 +95,7 @@ nav ul li details summary {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(to right, #d59450ff, #7c377c);
+  background: var(--project-gradient);
   border-radius: 0.5rem 0.5rem 0 0;
   z-index: 1;
 }

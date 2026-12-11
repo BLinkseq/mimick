@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 
+from mimick import MIMICKCLIVCF, MIMICKCLI
 import os
 import subprocess
 import sys
 import rich_click as click
 from rich import print as rprint
-from .cli_classes import ReadLengths
+from .cli_classes import ReadLengths, FragmentLength
 
 config = click.RichHelpConfiguration(
     max_width=80,
@@ -30,28 +31,28 @@ config = click.RichHelpConfiguration(
 )
 @click.option_panel(
     "Linked-Read Simulation",
-    options = ["--format", "--genomic-coverage", "--insert-size", "--insert-stdev", "--mask-n", "--molecule-attempts", "--molecule-coverage", "--molecule-length", "--molecules-per", "--read-lengths", "--singletons"],
+    options = ["--coverage-mode", "--format", "--genomic-coverage", "--insert-range", "--insert-size", "--mask-n", "--molecule-attempts", "--molecule-coverage", "--molecule-length", "--molecules-per", "--read-lengths", "--singletons"],
     title_style="yellow"
 )
 @click.option('-c', '--circular', is_flag= True, default = False, help = 'contigs are circular/prokaryotic')
-@click.option('-o', '--output-prefix', help='output file prefix', type = click.Path(exists = False, writable=True, resolve_path=True), default = "simulated/", show_default=True)
+@click.option('-o', '--output-prefix', help='output file prefix', type = click.Path(exists = False, writable=True, resolve_path=True), default = "simulated/SIM", show_default=True)
 @click.option('-q', '--quiet', is_flag= True, default = False, help = 'toggle to hide progress bar')
 @click.option('-m', '--mask-n', is_flag= True, default = False, help = 'Replace Ns in the fasta file(s) with random ATCG bases')
 @click.option('-t', '--threads', help='number of threads to use for multi-sample simulation', type=click.IntRange(min=2), default=2, show_default=True)
 @click.option('-s', '--seed', help='random seed for simulation', type=click.IntRange(min=-1, clamp = True), default=-1)
 @click.option('-f', '--format', 'fmt', help='FASTQ output format',show_default=True, default = "std:haplotagging", type = click.Choice(["10x", "stlfr", "standard", "std:haplotagging", "std:stlfr", "haplotagging", "tellseq"], case_sensitive=False))
 @click.option('-g', '--genomic-coverage', help='mean coverage (depth) target for simulated data', show_default=True, default=30.0, type=click.FloatRange(min=0.05))
-@click.option('-i', '--insert-size', help='outer distance between the two read ends in bp', default=500, show_default=True, type=click.IntRange(min=0))
-@click.option('-d', '--insert-stdev', help='standard deviation for `--insert-size`', default=50, show_default=True, type=click.IntRange(min=0))
-@click.option('-A', '--molecule-attempts', help='how many tries to create a molecule with <70% ambiguous bases', show_default=True, default=300, type=click.IntRange(min=5))
-@click.option('-C', '--molecule-coverage', help='mean percent coverage per molecule if <1, else mean number of reads per molecule', default=0.2, show_default=True, type=click.FloatRange(min=0.00001))
+@click.option('-e', '--coverage-mode', type=click.Choice(['bases', 'inserts'], case_sensitive=False), default='bases', show_default=True, help='Count sequenced bases or full insert spans toward genomic coverage.')
+@click.option('-i', '--insert-length', help='min,mean,max outer distance between the two read ends in bp (total fragment length)', default="300,350,800", show_default=True, type=FragmentLength())
+@click.option('-A', '--molecule-attempts', help='how many tries to create a molecule with <5% ambiguous bases', show_default=True, default=300, type=click.IntRange(min=5))
+@click.option('-C', '--molecule-coverage', help='mean fraction of the molecule spanned by inserts if <1, else mean insert count (for non-singleton molecules)', default=0.2, show_default=True, type=click.FloatRange(min=0.00001))
 @click.option('-L', '--molecule-length', help='mean length of molecules in bp', show_default=True, default=80000, type=click.IntRange(min=300))
 @click.option('-N', '--molecules-per', help='mean number of unrelated molecules per barcode per chromosome, where a negative number (e.g. `-2`) will use a fixed number of unrelated molecules and a positive one will draw from a distribution', default=2, show_default=True, type=int)
-@click.option('-l', '--read-lengths', help='length of R1,R2 sequences in bp', default="150,150", show_default=True, type=ReadLengths())
-@click.option('-S', '--singletons', help='proportion of barcodes that will only have one read pair', default=0, show_default=True, type=click.FloatRange(0,1))
+@click.option('-l', '--read-lengths', help='read lengths in bp. Use R1 for single-end or R1,R2 for paired-end.', default="150,150", show_default=True, type=ReadLengths())
+@click.option('-S', '--singletons', help='proportion of molecules that will only have one sequenced insert', default=0, show_default=True, type=click.FloatRange(0,1))
 @click.option('-v', '--vcf', help='VCF-formatted file containing genotypes from which to create per-sample haplotypes', type = click.Path(exists=True, dir_okay=False, resolve_path=True, readable=True))
 @click.argument('fasta', type = click.Path(exists=True, dir_okay=False, resolve_path=True, readable=True), nargs = -1, required=True)
-def mimick(fasta, circular, quiet, mask_n, output_prefix, fmt, seed, threads,genomic_coverage,insert_size,read_lengths,insert_stdev, molecule_coverage, molecule_attempts, molecule_length, molecules_per, singletons, vcf):
+def mimick(fasta, circular, quiet, mask_n, output_prefix, fmt, seed, threads, genomic_coverage, coverage_mode, insert_length,read_lengths,molecule_coverage, molecule_attempts, molecule_length, molecules_per, singletons, vcf):
     """
     Simulate linked-read FASTQ data for one or many individuals
 
@@ -77,6 +78,10 @@ def mimick(fasta, circular, quiet, mask_n, output_prefix, fmt, seed, threads,gen
     | stlfr        | stlfr            |    150,108      |
     | tellseq      | tellseq          |    132,150      |
     """
+    if sum(read_lengths) > molecule_length:
+        rprint(f"[red]ERROR[/]: The sum of the read lengths {read_lengths} cannot exceed the average molecule length ({molecule_length}).", file = sys.stderr)
+        sys.exit(1)
+
     fmt: str = ("tenx" if fmt == "10x" else fmt).replace('std', 'standard')
     cmd = ["julia", "--threads", f"{threads}", "-e"]
     circular = f"{circular}".lower()
@@ -84,14 +89,49 @@ def mimick(fasta, circular, quiet, mask_n, output_prefix, fmt, seed, threads,gen
     mask_n = f"{mask_n}".lower()
     if vcf:
         fa = f'"{fasta[0]}"'
-        cmd.append(f'using MimickLinkedReads\n mimick({fa}, "{vcf}", "{fmt}", outdir = "{output_prefix}", coverage = {genomic_coverage}, n_molecules = {molecules_per}, mol_coverage = {molecule_coverage}, mol_length = {molecule_length}, insert_length = {insert_size}, insert_stdev = {insert_stdev}, read_length = Int{read_lengths}, singletons = {singletons}, circular = {circular}, attempts = {molecule_attempts}, seed = {seed}, mask = {mask_n}, quiet = {quiet})')
+        cmd.append(
+            MIMICKCLIVCF.format(
+                fa = fa,
+                vcf = vcf,
+                fmt = fmt,
+                output_prefix = output_prefix,
+                genomic_coverage = genomic_coverage,
+                coverage_mode = coverage_mode,
+                molecules_per = molecules_per,
+                molecule_coverage = molecule_coverage,
+                molecule_length = molecule_length,
+                insert_length = insert_length,
+                read_lengths = read_lengths,
+                singletons = singletons,
+                circular = circular,
+                molecule_attempts = molecule_attempts,
+                seed = seed,
+                mask_n = mask_n,
+                quiet = quiet
+            )
+        )
     else:
         fa = "[" + ", ".join(f'"{i}"' for i in fasta) + "]"
-        cmd.append(f'using MimickLinkedReads; mimick({fa}, "{fmt}", prefix = "{output_prefix}", coverage = {genomic_coverage}, n_molecules = {molecules_per}, mol_coverage = {molecule_coverage}, mol_length = {molecule_length}, insert_length = {insert_size}, insert_stdev = {insert_stdev}, read_length = Int{read_lengths}, singletons = {singletons}, circular = {circular}, attempts = {molecule_attempts}, seed = {seed}, mask = {mask_n}, quiet = {quiet})')
-    if sum(read_lengths) > molecule_length:
-        rprint(f"[red]ERROR[/]: The sum of the read lengths {read_lengths} cannot exceed the average molecule length ({molecule_length}).", file = sys.stderr)
-        sys.exit(1)
-
+        cmd.append(
+            MIMICKCLI.format(
+                fa = fa,
+                fmt = fmt,
+                output_prefix = output_prefix,
+                genomic_coverage = genomic_coverage,
+                coverage_mode = coverage_mode,
+                molecules_per = molecules_per,
+                molecule_coverage = molecule_coverage,
+                molecule_length = molecule_length,
+                insert_length = insert_length,
+                read_lengths = read_lengths,
+                singletons = singletons,
+                circular = circular,
+                molecule_attempts = molecule_attempts,
+                seed = seed,
+                mask_n = mask_n,
+                quiet = quiet
+            )
+        )
     if "MimickLinkedReads" not in pkglist():
         mimick_install()
     with subprocess.Popen(cmd) as mmk:
