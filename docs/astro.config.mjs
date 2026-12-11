@@ -11,6 +11,7 @@ export default defineConfig({
 	integrations: [
     starlight({
       customCss: [
+        './src/style/colors.css',
         './src/style/global.css',
         '@fontsource/opendyslexic/400.css',
         '@fontsource/opendyslexic/400-italic.css',
