@@ -33,19 +33,19 @@ export default defineConfig({
         { slug: 'algorithm' },
       ],
       components: {
-        LanguageSelect: './src/components/FontAndLanguageSelect.astro',
+       TwoColumnContent: "./src/components/RightTocToggle.astro",
       },
       head: [ // toggling accessbility fonts
         {
-          tag: 'script',
+          tag: "script",
           content: `
-      try {
-        const font = localStorage.getItem('accessbility-site-font');
-        if (['atkinson', 'lexend', 'opendyslexic'].includes(font)) {
-          document.documentElement.dataset.siteFont = font;
-        }
-      } catch {}
-    `,
+        try {
+            const font = localStorage.getItem("accessbility-site-font");
+            if (["atkinson", "lexend", "opendyslexic"].includes(font)) {
+                document.documentElement.dataset.siteFont = font;
+            }
+        } catch {}
+      `
         },
         {
           tag: 'link',
