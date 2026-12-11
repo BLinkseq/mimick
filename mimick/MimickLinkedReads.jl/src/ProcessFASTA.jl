@@ -106,7 +106,6 @@ end
 function validate_contig(seq::LongDNA{4}, n_bases_N::Int, params::SimParams, label::String)
     n = length(seq)
     min_insert = min_insert_length(params)
-    max_insert = Int(params.insert_size.upper)
     min_fragments = params.singletons == 0 ? 2 : 1
     minimum_size = min_molecule_size(params, min_fragments)
     n >= minimum_size ||
@@ -123,7 +122,7 @@ function validate_contig(seq::LongDNA{4}, n_bases_N::Int, params::SimParams, lab
             has_usable_single_read(seq, params, min_fragments) ||
                 error("$label ($n bp) has no permitted insert with at most 5% Ns in R1.")
         else
-            max_usable_insert = min(remaining_insert_space, max_insert) - 1
+            max_usable_insert = min(remaining_insert_space, maximum(params.insert_size))
             has_usable_read_pair(seq, params, max_usable_insert) ||
                 error("$label ($n bp) has no permitted insert with at most 5% Ns in each read.")
         end

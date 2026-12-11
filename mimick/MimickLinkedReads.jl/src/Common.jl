@@ -91,5 +91,5 @@ is_incomplete(entry::Pair{String,Schema})::Bool = is_incomplete(entry.second)
 Randomly sample a `Distribution` (or `UnitRange`) and return a rounded `Int`.
 """
 @inline get_n_molecules(params::SimParams)::Int = get_n_molecules(params.n_molecules)
-@inline get_n_molecules(dist::Distribution{Univariate,Continuous})::Int = trunc(Int, round(rand(dist), digits=0))
+@inline get_n_molecules(dist::Distribution{Univariate,Continuous})::Int = trunc(Int, rand(dist))
 @inline get_n_molecules(dist::UnitRange{Int})::Int = dist.start

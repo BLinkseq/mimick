@@ -140,9 +140,8 @@ sequence as a String.
 end
 
 # The continuous insert sampler needs positive space above the sum of its lower bounds.
-min_insert_length(params::SimParams) = Int(params.insert_size.lower)
-min_molecule_size(params::SimParams, n_frags::Int) = n_frags * min_insert_length(params) + 1
-
+min_insert_length(params::SimParams) = minimum(params.insert_size)
+min_molecule_size(params::SimParams, n_frags::Int) = n_frags * min_insert_length(params)
 """
     get_molecule_size(params::SimParams, seq_len::Int) -> Int
 
@@ -187,10 +186,14 @@ of the molecule spanned by inserts. Coverage of one or more targets a mean inser
 The count is subject to the singleton setting and the molecule's capacity.
 """
 function calculate_n_frags(params::SimParams, molsize::Int)::Int
-    capacity = div(molsize - 1, min_insert_length(params))
+    min_insert = minimum(params.insert_size)
+    capacity = div(molsize, min_insert)
     min_frags = params.singletons == 0 ? 2 : 1
+
     capacity >= min_frags ||
-        throw(ArgumentError("A $molsize bp molecule cannot fit $min_frags sampled insert(s)."))
+        throw(ArgumentError(
+            "A $molsize bp molecule cannot fit $min_frags insert(s) of at least $min_insert bp.",
+        ))
 
     if capacity == 1 || (params.singletons > 0 && rand() < params.singletons)
         return 1
@@ -200,15 +203,13 @@ function calculate_n_frags(params::SimParams, molsize::Int)::Int
     if target < 1
         target = target * molsize / params.mean_insert_size
     end
+
     if capacity == 2 || target <= 2
         return 2
     end
 
-    # Every non-singleton starts with two inserts. Draw the remaining count so
-    # the uncapped mean is the requested target, then enforce the molecule's capacity.
+    # Start with two inserts and cap the Poisson draw at the molecule's capacity.
     extra = rand(Poisson(target - 2))
-    #DEBUG
-    #println(stderr, 2 + min(extra, capacity - 2))
     return 2 + min(extra, capacity - 2)
 end
 
@@ -221,25 +222,29 @@ fragment lengths.
 """
 function calculate_insert_sizes(params::SimParams, molsize::Int)::Vector{Int}
     n_frags = calculate_n_frags(params, molsize)
-    max_insert = Int(params.insert_size.upper)
+    insert_dist = params.insert_size
+    min_insert = minimum(insert_dist)
+    max_insert = maximum(insert_dist)
+
+    n_frags <= div(molsize, min_insert) ||
+        throw(ArgumentError("$n_frags inserts cannot fit in a $molsize bp molecule."))
+
     if n_frags <= div(molsize, max_insert)
-        return trunc.(Int, rand(params.insert_size, n_frags))
+        return [draw_insert(insert_dist) for _ in 1:n_frags]
     end
 
-    # Reserve the minimum span of all remaining inserts before each draw.
-    min_insert = min_insert_length(params)
     remaining = molsize
     insert_sizes = Vector{Int}(undef, n_frags)
     for i in eachindex(insert_sizes)
-        upper = min(max_insert, remaining - (n_frags - i) * min_insert)
-        draw = rand(truncated(params.insert_size; upper=upper))
-        insert_sizes[i] = min(trunc(Int, draw), upper - 1)
+        # Reserve enough space for every insert still to be drawn.
+        cap = remaining - (n_frags - i) * min_insert
+        insert_sizes[i] = draw_insert(insert_dist, cap)
         remaining -= insert_sizes[i]
     end
+
     shuffle!(insert_sizes)
     return insert_sizes
 end
-
 """
     get_sequences(schema::Schema, params::SimParams, barcode::String, molecule_length::Int, fragments::Vector{Int})
 

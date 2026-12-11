@@ -7,7 +7,7 @@ import sys
 from contextlib import nullcontext
 
 def summarize(handle):
-    print("barcode\tmolecule\tinserts\tinsertLengths")
+    print("barcode\tmolecule\tfragments\tfragmentLengths")
     current = None
     inserts = {}
 

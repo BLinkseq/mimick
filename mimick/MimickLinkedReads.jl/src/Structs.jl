@@ -29,6 +29,25 @@ function mean_insert_span(distribution::Gamma, lower::Int, upper::Int)
     return clamp(shape * scale * exp(log_weighted_mass - log_mass), lower, upper)
 end
 
+
+struct InsertSize
+    distribution::Distribution
+    lower::Int
+end
+
+Base.rand(insertdist::InsertSize)::Int = insertdist.lower + rand(insertdist)
+Base.minimum(d::InsertSize) = d.lower + minimum(d.distribution)
+Base.maximum(d::InsertSize) = d.lower + maximum(d.distribution)
+
+
+function draw_insert(d::InsertSize, cap::Int = maximum(d))::Int
+    lo = minimum(d)
+    cap >= lo || throw(ArgumentError("Insert cannot fit within $cap bp."))
+    cap == lo && return lo
+    cap >= maximum(d) && return d.lower + rand(d.distribution)
+    return d.lower + rand(truncated(d.distribution; upper = cap - d.lower))
+end
+
 """
     SimParams(output_dir, prefix...)
 A Struct that holds all of the static parameters necessary for linked-read simulation, along with three
@@ -52,7 +71,7 @@ distributions that are sampled during simulation. The fields are:
 struct SimParams
     output_dir::String
     prefix::String
-    insert_size::Distribution
+    insert_size::InsertSize
     mean_insert_size::Float64
     insert_size_buffer::Int
     length_R1::Int
@@ -65,7 +84,7 @@ struct SimParams
     singletons::Float64
     attempts::Int
     circular::Bool
-    function SimParams(prefix, read_distance, insert_range, length_R1, length_R2, n_molecules, molecule_length, molecule_coverage, singletons; circular::Bool = false, attempts::Int = 50, coverage_mode::Symbol = :bases)
+    function SimParams(prefix, insert_mean, insert_range, length_R1, length_R2, n_molecules, molecule_length, molecule_coverage, singletons; circular::Bool = false, attempts::Int = 50, coverage_mode::Symbol = :bases)
         _prefix = Base.Filesystem.basename(prefix)
         _outdir = Base.Filesystem.dirname(prefix)
         length_R1 > 0 && (length_R2 === nothing || length_R2 > 0) ||
@@ -76,17 +95,21 @@ struct SimParams
         # Each sequenced end must fit within the insert. Paired reads may overlap.
         min_insert = max(lower, length_R1, something(length_R2, 0))
         min_insert < upper || throw(ArgumentError("Maximum insert size ($upper bp) must exceed the minimum usable insert size ($min_insert bp)."))
-        read_distance > 0 || throw(ArgumentError("Mean insert size must be positive."))
+        insert_mean > 0 || throw(ArgumentError("Mean insert size must be positive."))
         isfinite(molecule_coverage) && molecule_coverage > 0 ||
             throw(ArgumentError("Molecule coverage must be finite and positive."))
         coverage_mode in (:bases, :inserts) ||
             throw(ArgumentError("coverage_mode must be :bases or :inserts."))
         n_molecules != 0 || throw(ArgumentError("Molecules per barcode must be nonzero."))
-        fake_std = trunc(Int, std([read_distance, insert_range...]))
+        min_insert <= insert_mean <= upper ||
+            throw(ArgumentError(
+                "Mean insert size must be between the usable minimum and maximum.",
+            ))
+        fake_std = trunc(Int, std([insert_mean, insert_range...]))
         if molecule_coverage < 1
             lowerbound = max(2000, trunc(Int, molecule_length * molecule_coverage * 0.25))
         else
-            lowerbound = trunc(Int, molecule_coverage * (read_distance + (0.75 * fake_std)))
+            lowerbound = trunc(Int, molecule_coverage * (insert_mean + (0.75 * fake_std)))
         end
         # molecule size distributions
         α = 3.0  # SPREAD VALUE
@@ -100,22 +123,14 @@ struct SimParams
         else
             _nmol = abs(n_molecules):abs(n_molecules)
         end
-        # truncated mean is increasing in scale, so bisect for the requested mean
-        function calibrated_scale(target, shape, lo, hi)
-            a, b = 1e-3, 1e7
-            for _ in 1:100
-                mid = (a + b) / 2
-                m = mean_insert_span(Gamma(shape, mid), lo, hi)
-                m < target ? (a = mid) : (b = mid)
-            end
-            return (a + b) / 2
-        end
-        min_insert <= read_distance <= upper ||
-            throw(ArgumentError("Mean insert size must be between the usable minimum and maximum."))
-        insert_distribution = Gamma(1.5, calibrated_scale(read_distance, 1.5, min_insert, upper))
-        insert_size = truncated(insert_distribution; lower=min_insert, upper=upper)
-        mean_insert_size = mean_insert_span(insert_distribution, min_insert, upper)
-        return new(_outdir, _prefix, insert_size, mean_insert_size, fake_std, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, coverage_mode, singletons, attempts, circular)
+        # insert size distribution
+        p = (insert_mean - lower) / (upper - lower)
+        concentration = 1.0
+        insert_size = InsertSize(
+            BetaBinomial(upper - lower, concentration * p, concentration * (1 - p)),
+            lower
+        )
+        return new(_outdir, _prefix, insert_size, insert_mean, fake_std, length_R1, length_R2, lowerbound, _nmol, mol_len_dist, molecule_coverage, coverage_mode, singletons, attempts, circular)
     end
 end
 
