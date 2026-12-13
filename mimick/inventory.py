@@ -1,20 +1,52 @@
 #!/usr/bin/env python3
-"""Summarize contiguous Mimick molecules from FASTQ headers."""
+"""Summarize contiguous Mimick molecules from one FASTQ, such as R1 or R2."""
 
 import argparse
 import gzip
 import sys
 from contextlib import nullcontext
 
+
 def summarize(handle):
     print("chromHap\tbarcode\tmolecule\tfragments\tfragmentLengths")
     current = None
-    inserts = {}
+    insert_lengths = []
+    molecule_count = 0
+    total_molecule_length = 0
+    total_molecule_coverage = 0.0
+    non_singleton_count = 0
+    total_non_singleton_coverage = 0.0
+    total_insert_count = 0
+    total_insert_length = 0
 
     def write_molecule():
-        barcode, _, molecule = current
-        lengths = ", ".join(str(end - start + 1) for start, end in inserts)
-        print(f"{chrom_hap}\t{barcode}\t{molecule}\t{len(inserts)}\t[{lengths}]")
+        nonlocal molecule_count, total_molecule_length, total_molecule_coverage
+        nonlocal non_singleton_count, total_non_singleton_coverage
+        nonlocal total_insert_count, total_insert_length
+
+        barcode, chrom_hap, molecule = current
+        try:
+            start, end = map(int, molecule.split(":"))
+            molecule_length = end - start + 1
+            if molecule_length <= 0:
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"invalid molecule interval: {molecule!r}") from None
+
+        insert_count = len(insert_lengths)
+        insert_bases = sum(insert_lengths)
+        lengths = ", ".join(map(str, insert_lengths))
+        print(f"{chrom_hap}\t{barcode}\t{molecule}\t{insert_count}\t[{lengths}]")
+
+        molecule_count += 1
+        total_molecule_length += molecule_length
+        coverage = insert_bases / molecule_length
+        total_molecule_coverage += coverage
+        if insert_count > 1:
+            non_singleton_count += 1
+            total_non_singleton_coverage += coverage
+        total_insert_count += insert_count
+        total_insert_length += insert_bases
 
     for line_number, line in enumerate(handle, 1):
         # Mimick writes I for every quality score, so only headers start with @.
@@ -56,12 +88,28 @@ def summarize(handle):
             if current is not None:
                 write_molecule()
             current = key
-            inserts.clear()
-        # The ordered dict counts both mates of a coordinate interval once.
-        inserts[start, end] = None
+            insert_lengths.clear()
+        insert_lengths.append(end - start + 1)
 
-    if current is not None:
-        write_molecule()
+    if current is None:
+        print("No molecules found. Averages unavailable.", file=sys.stderr)
+        return
+
+    write_molecule()
+    mean_non_singleton_coverage = (
+        f"{total_non_singleton_coverage / non_singleton_count:.2%}"
+        if non_singleton_count
+        else "n/a"
+    )
+    print(
+        f"Mean molecule length: {total_molecule_length / molecule_count:.2f} bp",
+        f"Mean molecule coverage (including singletons): {total_molecule_coverage / molecule_count:.2%}",
+        f"Mean molecule coverage (excluding singletons): {mean_non_singleton_coverage}",
+        f"Mean insert count per molecule: {total_insert_count / molecule_count:.2f}",
+        f"Mean insert size: {total_insert_length / total_insert_count:.2f} bp",
+        sep="\n",
+        file=sys.stderr,
+    )
 
 
 def main():
@@ -85,4 +133,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

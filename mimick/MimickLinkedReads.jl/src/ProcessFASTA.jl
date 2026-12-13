@@ -130,6 +130,64 @@ function validate_contig(seq::LongDNA{4}, n_bases_N::Int, params::SimParams, lab
     return nothing
 end
 
+# Estimate mean per-molecule coverage from two average-sized inserts. The
+# estimate uses continuous Gamma lengths before rounding to whole bases.
+function estimate_two_insert_coverage(params::SimParams, contig_length::Int)::Float64
+    span = 2 * params.mean_insert_size
+    lower = min(max(params.lowerbound, min_molecule_size(params, 2)), contig_length)
+    if lower == contig_length
+        return min(1.0, span / contig_length)
+    elseif span >= contig_length
+        return 1.0
+    end
+
+    lengths = params.molecule_length
+    shape, scale = Distributions.params(lengths)
+    log_mass = Distributions.logdiffcdf(lengths, contig_length, lower)
+    cutoff = max(Float64(lower), span)
+    full_coverage = cutoff > lower ?
+        exp(Distributions.logdiffcdf(lengths, cutoff, lower) - log_mass) : 0.0
+
+    # Above the cutoff, dividing the Gamma density by length gives a
+    # Gamma with shape α - 1, scaled by 1 / ((α - 1) * θ).
+    inverse_lengths = Gamma(shape - 1, scale)
+    log_inverse_mass = Distributions.logdiffcdf(inverse_lengths, contig_length, cutoff)
+    partial_coverage = span * exp(log_inverse_mass - log_mass) / ((shape - 1) * scale)
+    return clamp(full_coverage + partial_coverage, 0.0, 1.0)
+end
+
+function warn_molecule_coverage(schema::Dict{String,Schema}, params::SimParams; sample::AbstractString = "FASTA input")
+    target = params.molecule_coverage
+    (target < 1 && params.singletons == 0) || return nothing
+
+    affected = 0
+    lowest = Inf
+    highest = 0.0
+    for contig in values(schema)
+        estimate = estimate_two_insert_coverage(params, length(contig.sequence))
+        if estimate > target
+            affected += 1
+            lowest = min(lowest, estimate)
+            highest = max(highest, estimate)
+        end
+    end
+    affected == 0 && return nothing
+
+    mu_mol_len = trunc(Int, mean(params.molecule_length))
+    target_percent = round(100 * target; sigdigits = 3)
+    low_percent = round(100 * lowest; digits = 2)
+    high_percent = round(100 * highest; digits = 2)
+    estimate = low_percent == high_percent ? "$high_percent%" : "$(low_percent)–$(high_percent)%"
+    println(
+        stderr,
+        "Warning: Requested molecule coverage is $target_percent%, but two mean-sized inserts/fragments are estimated to yield $estimate with singletons disabled.",
+        "\nMean fragment length: $(trunc(Int, params.mean_insert_size))",
+        "\nMean molecule length: $mu_mol_len",
+        "\nRequested molecule coverage: $(params.molecule_coverage)"
+    )
+    return nothing
+end
+
 required_coverage_bases(coverage::Real, effective_length::Int)::Int =
     ceil(Int, coverage * effective_length)
 

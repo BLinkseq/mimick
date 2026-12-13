@@ -64,6 +64,7 @@ function mimick(
     barcodes = setup_barcodes(bc_fmt)
     mkpath(dirname(prefix))
     filter!(is_incomplete, schema)
+    warn_molecule_coverage(schema, params)
     total_coverage_bases = sum(
         contig -> contig.tracker.bases_required,
         values(schema);
@@ -172,6 +173,7 @@ function mimick(fasta::String, vcf::String, format::String; outdir::String="simu
         variants = get_sample_variants(vcf, fmt, idx)
         schema = build_sample_schema(master_schema, variants, coverage, params, samplenames[idx])
         filter!(is_incomplete, schema)
+        warn_molecule_coverage(schema, params; sample = samplenames[idx])
         # variants are no longer needed, free it up
         variants = nothing
         R1 = SyncBGZFWriter(open("$outprefix.R1.fq.gz", "w"))

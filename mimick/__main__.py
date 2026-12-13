@@ -158,7 +158,7 @@ def pkglist():
 def mimick_install(threads:int=2):
     """Install the Mimick Julia backend"""
     import mimick
-    rprint("[magenta]Installing the MimickLinkedreads Julia backend.\nThis typically only needs to happen once.")
+    rprint("[magenta]Installing the MimickLinkedreads Julia backend. This typically only needs to happen once.")
     try:
         mmpath = os.path.join(os.path.dirname(mimick.__path__[0]), "mimick", "MimickLinkedReads.jl/")
         subprocess.run([
