@@ -13,6 +13,7 @@ export default defineConfig({
       customCss: [
         './src/style/colors.css',
         './src/style/global.css',
+        './src/style/tables.css',
         '@fontsource/opendyslexic/400.css',
         '@fontsource/opendyslexic/400-italic.css',
         '@fontsource/opendyslexic/700.css',
