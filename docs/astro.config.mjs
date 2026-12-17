@@ -11,7 +11,9 @@ export default defineConfig({
 	integrations: [
     starlight({
       customCss: [
+        './src/style/colors.css',
         './src/style/global.css',
+        './src/style/tables.css',
         '@fontsource/opendyslexic/400.css',
         '@fontsource/opendyslexic/400-italic.css',
         '@fontsource/opendyslexic/700.css',
@@ -33,19 +35,19 @@ export default defineConfig({
         { slug: 'algorithm' },
       ],
       components: {
-        LanguageSelect: './src/components/FontAndLanguageSelect.astro',
+       TwoColumnContent: "./src/components/RightTocToggle.astro",
       },
       head: [ // toggling accessbility fonts
         {
-          tag: 'script',
+          tag: "script",
           content: `
-      try {
-        const font = localStorage.getItem('accessbility-site-font');
-        if (['atkinson', 'lexend', 'opendyslexic'].includes(font)) {
-          document.documentElement.dataset.siteFont = font;
-        }
-      } catch {}
-    `,
+        try {
+            const font = localStorage.getItem("accessbility-site-font");
+            if (["atkinson", "lexend", "opendyslexic"].includes(font)) {
+                document.documentElement.dataset.siteFont = font;
+            }
+        } catch {}
+      `
         },
         {
           tag: 'link',
@@ -59,7 +61,7 @@ export default defineConfig({
         codeblocks(),
         starlightUiTweaks({
           navbarLinks: [
-            { label : 'Version: 3.1', href: "javascript:void(0);"},
+            { label : 'Version: 4.0', href: "javascript:void(0);"},
             { label: "BLink-seq", href: "https://blinkseq.github.io"},
         ],
       }),

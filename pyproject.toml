@@ -25,6 +25,7 @@ exclude = ["test"]
 mimick = "mimick.__main__:mimick"
 install_mimick = "mimick.__main__:mimick_install"
 test_mimick = "mimick.__main__:mimick_test"
+mimick_inventory = "mimick.inventory:main"
 
 [project.urls]
 Homepage = "https://github.com/blinkseq/mimick"

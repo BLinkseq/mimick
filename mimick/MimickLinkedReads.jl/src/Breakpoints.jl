@@ -87,37 +87,37 @@ end
 #end
 
 """
-    extract_sequences!(molecule::ProcessedMolecule, sequence::LongDNA{4}, r1_len::Int, r2_len::Int)
+    extract_sequences!(molecule::ProcessedMolecule, sequence::LongDNA{4}, r1_len::Int, r2_len::Union{Nothing,Int})
 
 Given a `sequence`, a `ProcessedMolecule` containing breakpoints and read 1/read 2 lengths,
-mutates `ProcessedMolecule.read_sequences` in place with updated read sequences.
+updates `molecule.read_sequences` and returns whether every read passed the N limit.
 """
-function extract_sequences!(molecule::ProcessedMolecule, sequence::LongDNA{4}, r1_len::Int, r2_len::Int)
-    r1_len -= 1
-    r2_len -= 1
-    @fastmath @inbounds for (i, breakpoint) in enumerate(molecule.insert_breakpoints)
-        R1 = circular_index_R2(sequence, breakpoint.start:breakpoint.start+r1_len)
-        R2 = circular_index_R1(sequence, (breakpoint.stop-r2_len):breakpoint.stop)
-        if count(==("N"), R1) / r1_len > 0.05 || count(==("N"), R2) / r2_len > 0.05
-            return Vector{Pair{String,String}}(undef, 1)
-            error("Too many Ns")
+function extract_sequences!(molecule::ProcessedMolecule, sequence::LongDNA{4}, r1_len::Int, r2_len::Union{Nothing,Int})
+    r1_max_n = max_read_ns(r1_len)
+    for (i, breakpoint) in enumerate(molecule.insert_breakpoints)
+        R1 = circular_index_R2(sequence, first(breakpoint):(first(breakpoint) + r1_len - 1))
+        count(==('N'), R1) <= r1_max_n || return false
+        molecule.read_sequences.first[i] = R1
+        if r2_len !== nothing
+            R2 = circular_index_R1(sequence, (last(breakpoint) - r2_len + 1):last(breakpoint))
+            count(==('N'), R2) <= max_read_ns(r2_len) || return false
+            molecule.read_sequences.second[i] = R2
         end
-        @inbounds molecule.read_sequences.first[i] = R1
-        @inbounds molecule.read_sequences.second[i] = R2
     end
-    return
+    return true
 end
+
+# Allow at most 5% N bases using the full read length.
+max_read_ns(read_length::Int) = div(read_length, 20)
 
 @inline function circular_index(seq::LongDNA{4}, range::UnitRange{Int})::LongDNA{4}
     n = length(seq)
-    @inbounds begin
-        if range.stop > n
-            subseq = seq[range.start:end] * seq[begin:(range.stop%n)]
-        else
-            subseq = seq[range]
-        end
+    start = mod1(first(range), n)
+    stop = start + length(range) - 1
+    if stop > n
+        return seq[start:end] * seq[begin:(stop - n)]
     end
-    return subseq
+    return seq[start:stop]
 end
 
 """
@@ -139,60 +139,78 @@ sequence as a String.
     return string(reverse_complement!(circular_index(seq, range)))
 end
 
+# The continuous insert sampler needs positive space above the sum of its lower bounds.
+min_insert_length(params::SimParams) = minimum(params.insert_size)
+min_molecule_size(params::SimParams, n_frags::Int) = n_frags * min_insert_length(params)
 """
     get_molecule_size(params::SimParams, seq_len::Int) -> Int
 
 Given the length of a contig/interval and simulation parameters, randomly draws
-a molecule length from an exponential distribution and returns it as an `Int`.
-Caps the molecule to the size of the contig if average molecule size > contig length.
+a molecule length from a distribution and returns it as an `Int`.
+When singletons are disabled, sample only lengths that can fit at least two inserts.
+If the contig is shorter than the configured sampling lower bound, use the full contig.
 """
 function get_molecule_size(params::SimParams, seq_len::Int)::Int
+    min_frags = params.singletons == 0 ? 2 : 1
+    minimum_size = min_molecule_size(params, min_frags)
+    seq_len >= minimum_size ||
+        throw(ArgumentError("A $seq_len bp contig needs at least $minimum_size bp to sample $min_frags insert(s)."))
+    lower = max(params.lowerbound, minimum_size)
+    if params.singletons == 0
+        if lower >= seq_len
+            return seq_len
+        end
+        # Conditioning the length draw is equivalent to discarding undersized draws and retrying.
+        return trunc(Int, rand(truncated(params.molecule_length; lower=lower, upper=seq_len)))
+    end
     molecule_length = seq_len + 1
     # make sure the molecule is not longer than the sequence
     # attempt getting a molecule size 30x before falling back to
     # the sequence length
     attempts = 0
-    while molecule_length > seq_len && attempts < 30
+    while (molecule_length > seq_len || molecule_length < lower) && attempts < 30
         attempts += 1
         molecule_length = rand(params.molecule_length)
     end
-    if molecule_length > seq_len
-        molecule_length = seq_len
-    end
+    molecule_length = min(max(molecule_length, lower), seq_len)
+    #DEBUG
+    #println(stderr, trunc(Int, molecule_length))
     return trunc(Int, molecule_length)
 end
 
 """
     calculate_n_frags(params::SimParams, molsize::Int) -> Int
 
-Calculate the number of fragments to create for a molecule based on the
-molecule size.
+Draw the insert count for a molecule. Coverage below one targets the fraction
+of the molecule spanned by inserts. Coverage of one or more targets a mean insert count.
+The count is subject to the singleton setting and the molecule's capacity.
 """
 function calculate_n_frags(params::SimParams, molsize::Int)::Int
-    # if a singleton proportion is provided, conditionally drop the number of reads to 1
-    if params.singletons > 0.0 && rand() <= params.singletons
-        N = 1.0
-    else
-        @fastmath max_possible = molsize / params.insert_size_buffer
-        if max_possible == 1
-            N = 1.0
-        else
-            if params.molecule_coverage < 1
-                # set a minimum number of 2 reads to avoid singletons
-                @fastmath exact_inserts = (molsize * params.molecule_coverage) / params.insert_size_buffer
-                _n = max(2.0, exact_inserts)
-            else
-                # molecule coverage given as an integer, convert to float
-                _n = Float64(params.molecule_coverage)
-            end
-            # the number of fragments should be imperfect, so we draw N from an
-            # exponential distribution with a minimum set to 2 reads to avoid singletons
-            # set ceiling to avoid N being greater than can be sampled
-            _exp = truncated(Exponential(_n), lower=2.0, upper=max_possible)
-            N = rand(_exp)
-        end
+    min_insert = minimum(params.insert_size)
+    capacity = div(molsize, min_insert)
+    min_frags = params.singletons == 0 ? 2 : 1
+
+    capacity >= min_frags ||
+        throw(ArgumentError(
+            "A $molsize bp molecule cannot fit $min_frags insert(s) of at least $min_insert bp.",
+        ))
+
+    if capacity == 1 || (params.singletons > 0 && rand() < params.singletons)
+        return 1
     end
-    return trunc(Int, N)
+
+    target = params.molecule_coverage
+    if target < 1
+        target = target * molsize / params.mean_insert_size
+    end
+
+    if capacity == 2 || target <= 2
+        return 2
+    end
+
+    # Start with two inserts and cap the Poisson draw at the molecule's capacity.
+    extra = rand(Poisson(target - 2))
+    return 2 + min(extra, capacity - 2)
 end
 
 """
@@ -203,20 +221,30 @@ should be simulated (and their lengths) from the molecule. Returns a `Vector{Int
 fragment lengths.
 """
 function calculate_insert_sizes(params::SimParams, molsize::Int)::Vector{Int}
-    n_reads = calculate_n_frags(params, molsize)
-    read_sizes = rand(params.insert_size, n_reads)
-    attempts = 0
-    while sum(read_sizes) > molsize && attempts < params.attempts
-        attempts += 1
-        read_sizes = rand(params.insert_size, n_reads)
-    end
-    #TODO there should be some kind of tolerant conditional here for small contigs?
-    if sum(read_sizes) > molsize
-        error("FAILED TO FIND PRACTICAL READ SIZES LESS THAN MOLECULE.\nMolecule Length: $molsize\nRead Lengths: $read_sizes\nTotal Insert Length:$(sum(read_sizes))")
-    end
-    return trunc.(Int, read_sizes)
-end
+    n_frags = calculate_n_frags(params, molsize)
+    insert_dist = params.insert_size
+    min_insert = minimum(insert_dist)
+    max_insert = maximum(insert_dist)
 
+    n_frags <= div(molsize, min_insert) ||
+        throw(ArgumentError("$n_frags inserts cannot fit in a $molsize bp molecule."))
+
+    if n_frags <= div(molsize, max_insert)
+        return [draw_insert(insert_dist) for _ in 1:n_frags]
+    end
+
+    remaining = molsize
+    insert_sizes = Vector{Int}(undef, n_frags)
+    for i in eachindex(insert_sizes)
+        # Reserve enough space for every insert still to be drawn.
+        cap = remaining - (n_frags - i) * min_insert
+        insert_sizes[i] = draw_insert(insert_dist, cap)
+        remaining -= insert_sizes[i]
+    end
+
+    shuffle!(insert_sizes)
+    return insert_sizes
+end
 """
     get_sequences(schema::Schema, params::SimParams, barcode::String, molecule_length::Int, fragments::Vector{Int})
 
@@ -226,26 +254,17 @@ all the necessary information to convert the sequences into barcoded FASTQ forma
 """
 function get_sequences(schema::Schema, params::SimParams, barcode::String, molecule_length::Int, fragments::Vector{Int})::ProcessedMolecule
     n_frags = length(fragments)
-    molecule = ProcessedMolecule(schema, barcode, n_frags)
+    molecule = ProcessedMolecule(schema, barcode, n_frags; paired_end=params.length_R2 !== nothing)
     molecule.barcode = barcode
     seq_len = length(schema.sequence)
-    i = 0
-    # set the max start position to be (length - mol_length) to avoid overflow if not circular
-    # it has to be at least 1 so rand(1:adjusted_end) never fails
-    adjusted_end = params.circular ? seq_len : max(seq_len - molecule_length,1)
-    start_pos = 0
-    end_pos = 0
-    while i <= params.attempts && !isassigned(molecule.read_sequences.first, n_frags)
-        i += 1
-        start_pos = rand(1:adjusted_end)
-        end_pos = start_pos + molecule_length
-        molecule.position = start_pos:end_pos
-        # attempts to create N reads with <95% ambiguous bases
+    last_start = params.circular ? seq_len : seq_len - molecule_length + 1
+    for _ in 0:params.attempts
+        start_pos = rand(1:last_start)
+        molecule.position = start_pos:(start_pos + molecule_length - 1)
         seq_breakpoints!(molecule, fragments)
-        extract_sequences!(molecule, schema.sequence, params.length_R1, params.length_R2)
+        if extract_sequences!(molecule, schema.sequence, params.length_R1, params.length_R2)
+            return molecule
+        end
     end
-    if !isassigned(molecule.read_sequences.first, n_frags)
-        error("After $params.attempts attempts, unable to create reads for $(schema.chrom) from molecule spanning $start_pos-$end_pos due to too many N's (ambiguous bases) in the resulting reads.")
-    end
-    return molecule
+    error("After $(params.attempts + 1) attempts, unable to place reads with at most 5% Ns on contig $(schema.chrom).")
 end
