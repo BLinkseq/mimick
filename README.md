@@ -1,7 +1,7 @@
 # Mimick
 Linked-read sequence simulator
 
-![mimick_logo](/docs/static/mimick_logo.png)
+![mimick_logo](docs/src/assets/mimick_logo.png)
 
 [![gitHub release](https://img.shields.io/github/v/release/blinkseq/mimick?style=for-the-badge&logo=anaconda&logoColor=ffffff)](https://github.com/blinkseq/mimick/releases)
 [![documentation badge](https://img.shields.io/badge/read%20the-docs-daa355?style=for-the-badge&logo=quicklook&logoColor=ffffff)](https://blinkseq.github.io/mimick)
@@ -58,4 +58,3 @@ is parallelized across samples.
 > [fictional monsters](https://en.wikipedia.org/wiki/Mimic_(Dungeons_%26_Dragons)) and "mimick" (with a "k") is the old-English
 > spelling of the word, leaving `mimic` available for some other bioinformatician to use for a less farcical reason. Despite the
 > lore of mimics being deadly traps, this software is anything but, I promise.
-
