@@ -33,10 +33,6 @@ jobs:
         uses: julia-actions/setup-julia@v2
         with:
           version: "1.12"
-      - name: Install Mimick
-        run: |
-          julia -e 'using Pkg; Pkg.Apps.develop(path="mimick/MimickLinkedReads.jl")'
-          echo "$HOME/.julia/bin" >> "$GITHUB_PATH"
       - name: Command line tests
         run: julia --project=mimick/MimickLinkedReads.jl -e 'using Pkg; Pkg.test(julia_args=["--threads=3"])'
 
