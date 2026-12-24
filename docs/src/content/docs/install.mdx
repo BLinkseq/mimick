@@ -4,7 +4,7 @@ sidebar:
   order: 1
   label: Install
 ---
-import { Badge, Steps } from '@astrojs/starlight/components';
+import { Aside, Badge } from '@astrojs/starlight/components';
 
 There are two ways you can install Mimick: conda or Julia. Make note of the names of the code blocks, as they
 describe installation and usage variations.
@@ -12,15 +12,12 @@ describe installation and usage variations.
 ## Install with conda <Badge text="recommended" variant="tip" />
 To install Mimick using conda (or miniconda, mamba, etc.), it's as simple as:
 
-<Steps>
-  1.
-      ```bash
-      conda install -c conda-forge bioconda::mimick # [!ref] you're already in an environment
+```bash
+conda install -c conda-forge bioconda::mimick # [!ref] you're already in an environment
 
-      conda create -n mimick_sims -c conda-forge bioconda::mimick  # [!ref] you want to create a new environment
-      ```
+conda create -n mimick_sims -c conda-forge bioconda::mimick  # [!ref] you want to create a new environment
+```
 
-</Steps>
 
 ## Install with Julia
 With [Julia](https://julialang.org/downloads/) 1.12 or newer, install the `mimick` command as a Julia app.
@@ -28,9 +25,20 @@ It is placed in `~/.julia/bin`, so add that directory to your `PATH`.
 
 ```bash
 julia -e 'using Pkg; Pkg.Apps.add(url="https://github.com/blinkseq/mimick", subdir="mimick/MimickLinkedReads.jl")'
+
+export PATH="$HOME/.julia/bin:$PATH" #[!ref] add app to PATH
 ```
 
+<Aside title="Usage differences">
 In this install, a `--` among the arguments separates Julia options (before it) from Mimick options (after it).
+As an example:
+
+```bash
+# [!callout /-- /] Julia options (left) -- mimick options (right)
+mimick --threads=20 -- -g 2 -S 31 hap1.fa hap2.fa
+```
+
+</Aside>
 
 ## Install development version
 If you want to develop Mimick or need to troubleshoot with development builds, clone the repository and
