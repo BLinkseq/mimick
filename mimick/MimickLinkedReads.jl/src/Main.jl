@@ -165,6 +165,8 @@ function mimick(fasta::String, vcf::String, format::String; outdir::String="simu
         #fmt = :BCF
     end
     samplenames = get_samples(vcf, fmt)
+    # Variants barely change contig lengths, so one list from the reference covers every sample.
+    warn_molecule_coverage(master_schema, params)
     mkpath(outdir)
     progress = Progress(length(samplenames), barglyphs=BarGlyphs("[=> ]"), color=:magenta, enabled=!quiet)
     Threads.@threads for idx in eachindex(samplenames)
@@ -173,7 +175,6 @@ function mimick(fasta::String, vcf::String, format::String; outdir::String="simu
         variants = get_sample_variants(vcf, fmt, idx)
         schema = build_sample_schema(master_schema, variants, coverage, params, samplenames[idx])
         filter!(is_incomplete, schema)
-        warn_molecule_coverage(schema, params; sample = samplenames[idx])
         # variants are no longer needed, free it up
         variants = nothing
         R1 = SyncBGZFWriter(open("$outprefix.R1.fq.gz", "w"))

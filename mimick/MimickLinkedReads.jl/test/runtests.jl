@@ -51,3 +51,28 @@ end
     @test count("short (1004 bp): 69.72%", warning) == 1
     @test !occursin("long (", warning)
 end
+
+@testset "one coverage warning for all VCF samples" begin
+    mktempdir() do dir
+        fasta = joinpath(dir, "in.fa")
+        vcf = joinpath(dir, "in.vcf")
+        write(fasta, ">short\n" * repeat("ACGTTGCAGGATCCATGACT", 50) * "\n")
+        write(vcf, """
+        ##fileformat=VCFv4.2
+        ##contig=<ID=short,length=1000>
+        ##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
+        #CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\ts2\ts3
+        short\t1\t.\tA\tG\t.\t.\t.\tGT\t1|0\t0|1\t1|1
+        """)
+        log = joinpath(dir, "stderr")
+        open(log, "w") do io
+            redirect_stderr(io) do
+                MimickLinkedReads.mimick(fasta, vcf, "standard"; outdir = joinpath(dir, "out"), coverage = 1.0,
+                    insert_length = [300, 350, 800], singletons = 0.0, seed = 1, quiet = true)
+            end
+        end
+        warning = read(log, String)
+        @test count("Warning:", warning) == 1
+        @test count("short (1000 bp)", warning) == 1
+    end
+end

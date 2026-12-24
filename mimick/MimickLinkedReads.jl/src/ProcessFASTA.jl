@@ -156,7 +156,7 @@ function estimate_two_insert_coverage(params::SimParams, contig_length::Int)::Fl
     return clamp(full_coverage + partial_coverage, 0.0, 1.0)
 end
 
-function warn_molecule_coverage(schema::Dict{String,Schema}, params::SimParams; sample::AbstractString = "FASTA input")
+function warn_molecule_coverage(schema::Dict{String,Schema}, params::SimParams)
     target = params.molecule_coverage
     (target < 1 && params.singletons == 0) || return nothing
 
@@ -179,7 +179,7 @@ function warn_molecule_coverage(schema::Dict{String,Schema}, params::SimParams; 
     ]
     println(
         stderr,
-        "Warning: $sample: $(length(rows)) contig(s) are too short for $target_percent% molecule coverage. ",
+        "Warning: $(length(rows)) contig(s) are too short for $target_percent% molecule coverage. ",
         "With singletons disabled, two inserts of $(trunc(Int, params.mean_insert_size)) bp ",
         "are estimated to cover more of their molecules:\n",
         join(rows, "\n"),
