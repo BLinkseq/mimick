@@ -21,7 +21,27 @@ env:
   CACHE_NUMBER: 0 # increase to reset cache manually
 
 jobs:
+  UnitTests:
+    name: "Unit Tests"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+      - name: Install Julia
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.12"
+      - name: Install Mimick
+        run: |
+          julia -e 'using Pkg; Pkg.Apps.develop(path="mimick/MimickLinkedReads.jl")'
+          echo "$HOME/.julia/bin" >> "$GITHUB_PATH"
+      - name: Command line tests
+        run: julia --project=mimick/MimickLinkedReads.jl -e 'using Pkg; Pkg.test(julia_args=["--threads=3"])'
+
   Tests:
+    needs: [UnitTests]
     strategy:
       matrix:
         linktype: [haplotagging, stlfr, tellseq, 10x, std:stlfr]
@@ -32,7 +52,6 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 1
-
       - name: Install Julia
         uses: julia-actions/setup-julia@v2
         with:
@@ -42,9 +61,6 @@ jobs:
         run: |
           julia -e 'using Pkg; Pkg.Apps.develop(path="mimick/MimickLinkedReads.jl")'
           echo "$HOME/.julia/bin" >> "$GITHUB_PATH"
-
-      - name: Command line tests
-        run: julia --project=mimick/MimickLinkedReads.jl -e 'using Pkg; Pkg.test(julia_args=["--threads=2"])'
 
       - name: Create Test Data
         run: test/create_test_data.py test
