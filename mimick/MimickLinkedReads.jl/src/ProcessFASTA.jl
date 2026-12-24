@@ -160,30 +160,29 @@ function warn_molecule_coverage(schema::Dict{String,Schema}, params::SimParams; 
     target = params.molecule_coverage
     (target < 1 && params.singletons == 0) || return nothing
 
-    affected = 0
-    lowest = Inf
-    highest = 0.0
+    # Haplotypes of a contig differ little, so list each contig once, with its highest estimate.
+    affected = Dict{String,Tuple{Int,Float64}}()
     for contig in values(schema)
-        estimate = estimate_two_insert_coverage(params, length(contig.sequence))
-        if estimate > target
-            affected += 1
-            lowest = min(lowest, estimate)
-            highest = max(highest, estimate)
+        contig_length = length(contig.sequence)
+        estimate = estimate_two_insert_coverage(params, contig_length)
+        estimate > target || continue
+        if estimate > last(get(affected, contig.chrom, (0, 0.0)))
+            affected[contig.chrom] = (contig_length, estimate)
         end
     end
-    affected == 0 && return nothing
+    isempty(affected) && return nothing
 
-    mu_mol_len = trunc(Int, mean(params.molecule_length))
     target_percent = round(100 * target; sigdigits = 3)
-    low_percent = round(100 * lowest; digits = 2)
-    high_percent = round(100 * highest; digits = 2)
-    estimate = low_percent == high_percent ? "$high_percent%" : "$(low_percent)–$(high_percent)%"
+    rows = [
+        "  $name ($contig_length bp): $(round(100 * estimate; digits = 2))%"
+        for (name, (contig_length, estimate)) in sort!(collect(affected); by = first)
+    ]
     println(
         stderr,
-        "Warning: Requested molecule coverage is $target_percent%, but two mean-sized inserts/fragments are estimated to yield $estimate with singletons disabled.",
-        "\nMean fragment length: $(trunc(Int, params.mean_insert_size))",
-        "\nMean molecule length: $mu_mol_len",
-        "\nRequested molecule coverage: $(params.molecule_coverage)"
+        "Warning: $sample: $(length(rows)) contig(s) are too short for $target_percent% molecule coverage. ",
+        "With singletons disabled, two inserts of $(trunc(Int, params.mean_insert_size)) bp ",
+        "are estimated to cover more of their molecules:\n",
+        join(rows, "\n"),
     )
     return nothing
 end

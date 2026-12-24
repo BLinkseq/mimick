@@ -34,3 +34,20 @@ quiet_run(args) = redirect_stdio(() -> CLI.run_cli(args); stdout = devnull, stde
         end
     end
 end
+
+@testset "molecule coverage warning" begin
+    M = MimickLinkedReads
+    params = M.SimParams("x", 350, [300, 800], 150, 150, 2, 80000, 0.2, 0.0)
+    schema = Dict{String,M.Schema}()
+    for haplotype in 1:2, (name, n) in (("short", 1004), ("long", 200_000))
+        schema["$(name)_$haplotype"] = M.Schema(haplotype, name, 1, M.LongDNA{4}("A"^n))
+    end
+    warning = mktemp() do path, io
+        redirect_stderr(() -> M.warn_molecule_coverage(schema, params), io)
+        flush(io)
+        read(path, String)
+    end
+    @test occursin("1 contig(s)", warning)
+    @test count("short (1004 bp): 69.72%", warning) == 1
+    @test !occursin("long (", warning)
+end
