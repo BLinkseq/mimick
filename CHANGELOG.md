@@ -10,6 +10,8 @@
 - molecules-per is properly respected
 
 ## Breaking Changes
+- the `mimick` command is now a Julia program; Julia 1.12 or newer is required
+- `install_mimick` and `test_mimick` are removed
 - `--read-lengths` with a single length now produces single-end reads
 - `--insert-stdev` and `--insert-size` are replaced with `--insert-length`
   - `--insert-length min,mean,max` now handles it all (see below)

@@ -9,6 +9,7 @@ using FASTX
 using Random
 using VariantCallFormat
 using ProgressMeter
+using PrecompileTools
 
 include("Structs.jl")
 include("Barcodes.jl")
@@ -21,7 +22,13 @@ include("Main.jl")
 
 export mimick
 
-precompile(mimick, (String, String, String))
-precompile(mimick, (Vector{String}, String))
+include("CLI.jl")
+
+# entry point of the `mimick` app, `julia -m MimickLinkedReads`
+function (@main)(ARGS)
+    return CLI.run_cli(ARGS)
+end
+
+include("Workload.jl")
 
 end

@@ -11,34 +11,21 @@ source:
 
 build:
   number: 0
-  noarch: python
+  skip: true  # [not linux64]
   run_exports:
     - {{ pin_subpackage('mimick', max_pin="x") }}
-  script: |
-    {{ PYTHON }} -m pip install . --no-deps --no-build-isolation --no-cache-dir -vvv
-    install_mimick
-  entry_points:
-    - mimick = mimick.__main__:mimick
-    - test_mimick = mimick.__main__:mimick_test
-    - install_mimick = mimick.__main__:mimick_install
 
 requirements:
   host:
-    - juliaup >=1.10
-    - python
-    - pip
-    - setuptools >=80
+    - julia 1.12.*
   run:
-    - click >=8.2
-    - juliaup >=1.10
+    - julia 1.12.*
     - python >=3.10
-    - rich-click >=1.9.3
 
 test:
   commands:
     - "mimick --version"
-    - "install_mimick"
-    - "test_mimick"
+    - "mimick_inventory --help"
 
 about:
   home: "https://github.com/blinkseq/mimick"
