@@ -20,8 +20,6 @@ jobs:
           fetch-depth: 1
       - name: Bump Mimick Version
         run: |
-          sed -i "s/0\.0\.0/${{ github.ref_name }}/g" mimick/__main__.py
-          sed -i "s/0\.0\.0/${{ github.ref_name }}/g" pyproject.toml
           sed -i "s/0\.0\.0/${{ github.ref_name }}/g" mimick/MimickLinkedReads.jl/Project.toml
       - name: Build project
         # This builds the release tarball, stripped of unneccessary things
